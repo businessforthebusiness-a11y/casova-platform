@@ -186,6 +186,16 @@ export class RelocationController {
     return this.relocation.createServiceOrder(principal, dto);
   }
 
+  @Post('services/orders/:bookingReference/sync-payment')
+  @ApiBearerAuth()
+  @UseGuards(AccessTokenGuard)
+  syncServiceOrderPayment(
+    @CurrentPrincipal() principal: Principal,
+    @Param('bookingReference') bookingReference: string,
+  ) {
+    return this.relocation.syncServiceOrderPayment(principal, bookingReference);
+  }
+
   @Get('support/tickets')
   @ApiBearerAuth()
   @UseGuards(AccessTokenGuard)

@@ -185,29 +185,40 @@ export class BookingsService {
     const items = await this.prisma.booking.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: 'desc' },
-      include: { documents: true, quote: { select: { resultSnapshot: true } } },
+      include: {
+        documents: true,
+        paymentAttempts: { orderBy: { createdAt: 'desc' }, take: 1 },
+        quote: { select: { resultSnapshot: true } },
+      },
     });
     return {
-      bookings: items.map((b) => ({
-        publicReference: b.publicReference,
-        productType: b.productType,
-        supplier: b.supplier,
-        supplierReference: b.supplierReference,
-        bookingStatus: b.bookingStatus,
-        paymentStatus: b.paymentStatus,
-        supplierStatus: b.supplierStatus,
-        ticketStatus: b.ticketStatus,
-        currency: b.currency,
-        totalMinor: b.totalMinor.toString(),
-        summary: b.quote.resultSnapshot,
-        documents: b.documents.map((d) => ({
-          kind: d.kind,
-          supplierDocumentId: d.supplierDocumentId,
-          issuedAt: d.issuedAt.toISOString(),
-        })),
-        createdAt: b.createdAt.toISOString(),
-        updatedAt: b.updatedAt.toISOString(),
-      })),
+      bookings: items.map((b) => {
+        const latestPay = b.paymentAttempts[0];
+        return {
+          publicReference: b.publicReference,
+          productType: b.productType,
+          supplier: b.supplier,
+          supplierReference: b.supplierReference,
+          bookingStatus: b.bookingStatus,
+          paymentStatus: b.paymentStatus,
+          supplierStatus: b.supplierStatus,
+          ticketStatus: b.ticketStatus,
+          currency: b.currency,
+          totalMinor: b.totalMinor.toString(),
+          checkoutUrl:
+            b.bookingStatus === 'AWAITING_PAYMENT'
+              ? latestPay?.checkoutUrl ?? null
+              : null,
+          summary: b.quote.resultSnapshot,
+          documents: b.documents.map((d) => ({
+            kind: d.kind,
+            supplierDocumentId: d.supplierDocumentId,
+            issuedAt: d.issuedAt.toISOString(),
+          })),
+          createdAt: b.createdAt.toISOString(),
+          updatedAt: b.updatedAt.toISOString(),
+        };
+      }),
     };
   }
 
@@ -229,6 +240,7 @@ export class BookingsService {
       include: {
         documents: true,
         paymentAttempts: { orderBy: { createdAt: 'desc' }, take: 1 },
+        quote: { select: { resultSnapshot: true } },
       },
     });
     if (!booking) {
@@ -238,6 +250,7 @@ export class BookingsService {
       });
     }
 
+    const latestPay = booking.paymentAttempts[0];
     return {
       publicReference: booking.publicReference,
       productType: booking.productType,
@@ -249,6 +262,11 @@ export class BookingsService {
       ticketStatus: booking.ticketStatus,
       currency: booking.currency,
       totalMinor: booking.totalMinor.toString(),
+      checkoutUrl:
+        booking.bookingStatus === 'AWAITING_PAYMENT'
+          ? latestPay?.checkoutUrl ?? null
+          : null,
+      summary: booking.quote.resultSnapshot,
       documents: booking.documents.map((d) => ({
         kind: d.kind,
         supplierDocumentId: d.supplierDocumentId,
@@ -256,6 +274,113 @@ export class BookingsService {
       })),
       createdAt: booking.createdAt.toISOString(),
       updatedAt: booking.updatedAt.toISOString(),
+    };
+  }
+
+  async syncPayment(principal: Principal, publicReference: string) {
+    if (!this.prisma.isConfigured()) {
+      throw new ServiceUnavailableException({ code: 'DATABASE_NOT_CONFIGURED' });
+    }
+    const booking = await this.prisma.booking.findFirst({
+      where: { publicReference, user: { identitySub: principal.subject } },
+      include: { paymentAttempts: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+    if (!booking) {
+      throw new NotFoundException({ code: 'BOOKING_NOT_FOUND' });
+    }
+
+    const attempt = booking.paymentAttempts[0];
+    if (
+      attempt?.providerCheckoutSessionId &&
+      this.stripe.isEnabled() &&
+      booking.bookingStatus === 'AWAITING_PAYMENT'
+    ) {
+      const verified = await this.stripe.retrieveCheckoutSession(
+        attempt.providerCheckoutSessionId,
+        AbortSignal.timeout(10_000),
+      );
+      if (
+        verified.paymentStatus === 'AUTHORIZED' ||
+        verified.paymentStatus === 'CAPTURED'
+      ) {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.paymentAttempt.update({
+            where: { id: attempt.id },
+            data: {
+              ...(verified.paymentIntentId
+                ? { providerPaymentId: verified.paymentIntentId }
+                : {}),
+              status: verified.paymentStatus,
+              ...(verified.paymentStatus === 'AUTHORIZED'
+                ? { authorizedAt: new Date() }
+                : { capturedAt: new Date() }),
+            },
+          });
+          assertBookingTransition(booking.bookingStatus, 'PAYMENT_AUTHORIZED');
+          await tx.booking.update({
+            where: { id: booking.id },
+            data: {
+              bookingStatus: 'PAYMENT_AUTHORIZED',
+              paymentStatus: verified.paymentStatus,
+              version: { increment: 1 },
+            },
+          });
+        });
+        await this.outboxWorker.handleBookingSubmit(booking.id);
+      } else if (verified.paymentStatus === 'VOIDED') {
+        await this.prisma.booking.update({
+          where: { id: booking.id },
+          data: {
+            bookingStatus: 'FAILED',
+            paymentStatus: 'VOIDED',
+            version: { increment: 1 },
+          },
+        });
+      }
+    } else if (booking.bookingStatus === 'PAYMENT_AUTHORIZED') {
+      await this.outboxWorker.handleBookingSubmit(booking.id);
+    }
+
+    return this.getByReference(principal, publicReference);
+  }
+
+  async getTicket(principal: Principal, publicReference: string) {
+    if (!this.prisma.isConfigured()) {
+      throw new ServiceUnavailableException({ code: 'DATABASE_NOT_CONFIGURED' });
+    }
+    const booking = await this.prisma.booking.findFirst({
+      where: {
+        publicReference,
+        user: { identitySub: principal.subject },
+      },
+      include: {
+        documents: { orderBy: { issuedAt: 'asc' } },
+        quote: { select: { resultSnapshot: true, termsSnapshot: true } },
+      },
+    });
+    if (!booking) {
+      throw new NotFoundException({ code: 'BOOKING_NOT_FOUND' });
+    }
+    return {
+      publicReference: booking.publicReference,
+      pnr: booking.supplierReference,
+      productType: booking.productType,
+      supplier: booking.supplier,
+      bookingStatus: booking.bookingStatus,
+      paymentStatus: booking.paymentStatus,
+      ticketStatus: booking.ticketStatus,
+      currency: booking.currency,
+      totalMinor: booking.totalMinor.toString(),
+      travellers: booking.travellersSummary ?? [],
+      itinerary: booking.quote.resultSnapshot,
+      terms: booking.quote.termsSnapshot,
+      documents: booking.documents.map((d) => ({
+        kind: d.kind,
+        documentNumber: d.supplierDocumentId,
+        checksumSha256: d.checksumSha256,
+        issuedAt: d.issuedAt.toISOString(),
+      })),
+      issuedAt: booking.updatedAt.toISOString(),
     };
   }
 

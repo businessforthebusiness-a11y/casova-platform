@@ -87,6 +87,63 @@ export class AuthService {
     };
   }
 
+  async getDashboard(principal: Principal) {
+    const user = await this.ensureUser(principal);
+    const [
+      plan,
+      favoritesCount,
+      alertsCount,
+      bookingsCount,
+      inquiriesCount,
+      serviceOrdersCount,
+      supportTicketsCount,
+    ] = await Promise.all([
+      this.prisma.relocationPlan.findUnique({ where: { userId: user.id } }),
+      this.prisma.favoriteOffer.count({ where: { userId: user.id } }),
+      this.prisma.priceAlert.count({ where: { userId: user.id, active: true } }),
+      this.prisma.booking.count({ where: { userId: user.id } }),
+      this.prisma.housingInquiry.count({ where: { userId: user.id } }),
+      this.prisma.arrivalServiceOrder.count({ where: { userId: user.id } }),
+      this.prisma.supportTicket.count({ where: { userId: user.id } }),
+    ]);
+
+    return {
+      profile: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        phone: user.phone,
+        locale: user.locale,
+        homeMarket: user.homeMarket,
+        preferredCurrency: user.preferredCurrency,
+        role: user.role,
+        createdAt: user.createdAt.toISOString(),
+      },
+      plan: plan
+        ? {
+            market: plan.market,
+            city: plan.city,
+            universityId: plan.universityId,
+            universityName: plan.universityName,
+            arrivalDate: plan.arrivalDate?.toISOString().slice(0, 10) ?? null,
+            monthlyBudgetMinor: plan.monthlyBudgetMinor?.toString() ?? null,
+            currency: plan.currency,
+            checklistJson: plan.checklistJson,
+            notes: plan.notes,
+            updatedAt: plan.updatedAt.toISOString(),
+          }
+        : null,
+      counts: {
+        favorites: favoritesCount,
+        alerts: alertsCount,
+        bookings: bookingsCount,
+        inquiries: inquiriesCount,
+        serviceOrders: serviceOrdersCount,
+        supportTickets: supportTicketsCount,
+      },
+    };
+  }
+
   async exportPersonalData(principal: Principal) {
     const user = await this.ensureUser(principal);
     const [plan, favorites, alerts, inquiries, bookings, tickets] =

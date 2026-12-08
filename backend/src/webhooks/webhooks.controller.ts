@@ -67,17 +67,31 @@ export class WebhooksController {
           rawBody,
         },
         async (innerTx) => {
+          const orFilter: Array<Record<string, unknown>> = [
+            { providerPaymentId: verified.providerPaymentId },
+          ];
+          if (verified.sessionId) {
+            orFilter.push({ providerCheckoutSessionId: verified.sessionId });
+          }
+
           const attempt = await innerTx.paymentAttempt.findFirst({
             where: {
               provider: 'stripe',
-              providerPaymentId: verified.providerPaymentId,
+              OR: orFilter,
             },
             include: { booking: true },
           });
           if (!attempt) {
-            this.logger.warn(
-              `Webhook payment ${verified.providerPaymentId} not found locally.`,
-            );
+            if (verified.sessionId && verified.paymentStatus === 'CAPTURED') {
+              await innerTx.arrivalServiceOrder.updateMany({
+                where: { stripeCheckoutSessionId: verified.sessionId },
+                data: { paymentStatus: 'PAID', status: 'CONFIRMED' },
+              });
+            } else {
+              this.logger.warn(
+                `Webhook payment ${verified.providerPaymentId} not found locally.`,
+              );
+            }
             return;
           }
 
@@ -86,6 +100,10 @@ export class WebhooksController {
             await innerTx.paymentAttempt.update({
               where: { id: attempt.id },
               data: {
+                ...(verified.providerPaymentId &&
+                verified.providerPaymentId !== attempt.providerCheckoutSessionId
+                  ? { providerPaymentId: verified.providerPaymentId }
+                  : {}),
                 status: verified.paymentStatus,
                 ...(verified.paymentStatus === 'AUTHORIZED'
                   ? { authorizedAt: new Date() }

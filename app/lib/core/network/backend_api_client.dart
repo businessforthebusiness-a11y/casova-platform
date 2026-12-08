@@ -37,6 +37,7 @@ class BackendApiClient implements TravelSearchApi {
   Uri _baseUri;
   final http.Client _client;
   String? _authToken;
+  Future<String?> Function()? onTokenRefresh;
 
   Uri get baseUri => _baseUri;
   String? get authToken => _authToken;
@@ -69,6 +70,9 @@ class BackendApiClient implements TravelSearchApi {
   }
 
   Future<ApiResponse> getMe() => _get('auth/me');
+  Future<ApiResponse> getDashboard() => _get('auth/me/dashboard');
+  Future<ApiResponse> updateMe(Map<String, Object?> body) =>
+      _patch('auth/me', body);
   Future<ApiResponse> getPlan() => _get('plan');
   Future<ApiResponse> upsertPlan(Map<String, Object?> body) => _put('plan', body);
   Future<ApiResponse> createQuote(Map<String, Object?> body) =>
@@ -78,6 +82,9 @@ class BackendApiClient implements TravelSearchApi {
     String idempotencyKey,
   ) => _post('bookings', body, extraHeaders: {'Idempotency-Key': idempotencyKey});
   Future<ApiResponse> listBookings() => _get('bookings');
+  Future<ApiResponse> getTicket(String ref) => _get('bookings/$ref/ticket');
+  Future<ApiResponse> syncBookingPayment(String ref) =>
+      _post('bookings/$ref/sync-payment', {});
   Future<ApiResponse> cancelBooking(String ref) =>
       _post('bookings/$ref/cancel', {});
   Future<ApiResponse> listFavorites() => _get('favorites');
@@ -110,9 +117,13 @@ class BackendApiClient implements TravelSearchApi {
   Future<ApiResponse> listServiceOrders() => _get('services/orders');
   Future<ApiResponse> createServiceOrder(Map<String, Object?> body) =>
       _post('services/orders', body);
+  Future<ApiResponse> syncServiceOrderPayment(String ref) =>
+      _post('services/orders/$ref/sync-payment', {});
   Future<ApiResponse> listSupportTickets() => _get('support/tickets');
   Future<ApiResponse> createSupportTicket(Map<String, Object?> body) =>
       _post('support/tickets', body);
+  Future<ApiResponse> replySupportTicket(String id, String body) =>
+      _post('support/tickets/$id/messages', {'body': body});
   Future<ApiResponse> exportPersonalData() => _get('auth/me/export');
 
   Future<ApiResponse> firebaseSignInWithPassword({
@@ -120,8 +131,77 @@ class BackendApiClient implements TravelSearchApi {
     required String email,
     required String password,
     required bool signUp,
+  }) =>
+      _firebaseIdentityRequest(
+        endpoint: signUp ? 'accounts:signUp' : 'accounts:signInWithPassword',
+        webApiKey: webApiKey,
+        payload: {
+          'email': email,
+          'password': password,
+          'returnSecureToken': true,
+        },
+      );
+
+  Future<ApiResponse> firebaseUpdateProfile({
+    required String webApiKey,
+    required String idToken,
+    required String displayName,
+  }) =>
+      _firebaseIdentityRequest(
+        endpoint: 'accounts:update',
+        webApiKey: webApiKey,
+        payload: {
+          'idToken': idToken,
+          'displayName': displayName,
+          'returnSecureToken': true,
+        },
+      );
+
+  Future<ApiResponse> firebaseSendPasswordReset({
+    required String webApiKey,
+    required String email,
+  }) =>
+      _firebaseIdentityRequest(
+        endpoint: 'accounts:sendOobCode',
+        webApiKey: webApiKey,
+        payload: {'requestType': 'PASSWORD_RESET', 'email': email},
+      );
+
+  Future<ApiResponse> firebaseRefreshToken({
+    required String webApiKey,
+    required String refreshToken,
   }) async {
-    final endpoint = signUp ? 'accounts:signUp' : 'accounts:signInWithPassword';
+    final uri = Uri.parse(
+      'https://securetoken.googleapis.com/v1/token?key=$webApiKey',
+    );
+    try {
+      final res = await _client
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'grant_type=refresh_token&refresh_token=${Uri.encodeComponent(refreshToken)}',
+          )
+          .timeout(const Duration(seconds: 10));
+      final decoded = jsonDecode(res.body);
+      final map = decoded is Map<String, dynamic>
+          ? decoded
+          : <String, dynamic>{};
+      return ApiResponse(
+        statusCode: res.statusCode,
+        body: map,
+        code: (map['error'] as Map?)?['message'] as String?,
+        message: (map['error'] as Map?)?['message'] as String?,
+      );
+    } catch (_) {
+      return ApiResponse.unreachable();
+    }
+  }
+
+  Future<ApiResponse> _firebaseIdentityRequest({
+    required String endpoint,
+    required String webApiKey,
+    required Map<String, Object?> payload,
+  }) async {
     final uri = Uri.parse(
       'https://identitytoolkit.googleapis.com/v1/$endpoint?key=$webApiKey',
     );
@@ -130,11 +210,7 @@ class BackendApiClient implements TravelSearchApi {
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'email': email,
-              'password': password,
-              'returnSecureToken': true,
-            }),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 10));
       final decoded = jsonDecode(res.body);
@@ -163,12 +239,15 @@ class BackendApiClient implements TravelSearchApi {
   }) => _request('POST', path, body: body, extraHeaders: extraHeaders);
   Future<ApiResponse> _put(String path, Map<String, Object?> body) =>
       _request('PUT', path, body: body);
+  Future<ApiResponse> _patch(String path, Map<String, Object?> body) =>
+      _request('PATCH', path, body: body);
 
   Future<ApiResponse> _request(
     String method,
     String path, {
     Map<String, Object?>? body,
     Map<String, String>? extraHeaders,
+    bool retriedAfterRefresh = false,
   }) async {
     final uri = _baseUri.resolve(path);
     final headers = <String, String>{
@@ -194,10 +273,31 @@ class BackendApiClient implements TravelSearchApi {
           response = await _client
               .put(uri, headers: headers, body: jsonEncode(body ?? {}))
               .timeout(const Duration(seconds: 12));
+        case 'PATCH':
+          response = await _client
+              .patch(uri, headers: headers, body: jsonEncode(body ?? {}))
+              .timeout(const Duration(seconds: 12));
         default:
           response = await _client
               .post(uri, headers: headers, body: jsonEncode(body ?? {}))
               .timeout(const Duration(seconds: 14));
+      }
+
+      if (response.statusCode == 401 &&
+          !retriedAfterRefresh &&
+          _authToken != null &&
+          onTokenRefresh != null) {
+        final refreshed = await onTokenRefresh!();
+        if (refreshed != null && refreshed.isNotEmpty) {
+          _authToken = refreshed;
+          return await _request(
+            method,
+            path,
+            body: body,
+            extraHeaders: extraHeaders,
+            retriedAfterRefresh: true,
+          );
+        }
       }
       final decoded = response.body.isEmpty
           ? <String, dynamic>{}

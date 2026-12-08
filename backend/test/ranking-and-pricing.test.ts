@@ -9,6 +9,11 @@ import { assertJournalTransfer } from '../src/financial/journal-invariants.js';
 import { parseCrousPricingFromInfos, parseHouseServices } from '../src/integrations/lodging/crous-france-lodging.supplier.js';
 import { decimalToMinorUnits, parseIsoDurationMinutes } from '../src/integrations/money-utils.js';
 import { rankOffers } from '../src/integrations/provider-search.js';
+import {
+  calculateAllInTotalMinor,
+  calculatePlatformFeeMinor,
+  computeMarketDealMetrics,
+} from '../src/pricing/price-calculator.js';
 import { assertQuoteMoney } from '../src/pricing/quote-invariants.js';
 
 void test('rankOffers separates cheapest, bestValue, goodDeals, premium, and highestPriced', () => {
@@ -122,4 +127,26 @@ void test('quote, journal, and booking state invariants enforce safety', () => {
   assert.throws(() => assertBookingTransition('CANCELLED', 'CONFIRMED'));
   assert.doesNotThrow(() => assertPaymentTransition('AUTHORIZED', 'CAPTURED'));
   assert.doesNotThrow(() => assertSupplierTransition('NOT_SUBMITTED', 'SUBMITTING'));
+});
+
+void test('calculateAllInTotalMinor folds modest commission seamlessly into presented fare total', () => {
+  const rule = { feeBps: 150n, minFeeMinor: 199n, maxFeeMinor: 2500n };
+  const smallFee = calculatePlatformFeeMinor(5_000n, rule);
+  assert.equal(smallFee, 199n); // respects floor 199 minor units
+
+  const normal = calculateAllInTotalMinor(20_000n, 2_000n, 0n, rule);
+  assert.equal(normal.platformFeeMinor, 330n); // 1.5% of 22000 = 330
+  assert.equal(normal.presentedBaseMinor, 20_330n);
+  assert.equal(normal.totalMinor, 22_330n);
+
+  const capped = calculatePlatformFeeMinor(500_000n, rule);
+  assert.equal(capped, 2_500n); // respects maxFeeMinor cap
+
+  const deals = computeMarketDealMetrics([
+    { id: 'a', totalMinor: 8_000n },
+    { id: 'b', totalMinor: 12_000n },
+    { id: 'c', totalMinor: 20_000n },
+  ]);
+  assert.equal(deals.get('a')?.dealLabel, 'BEST_BARGAIN');
+  assert.equal(deals.get('a')?.savingsPercentVsMedian, 33);
 });

@@ -39,6 +39,8 @@ export type PaymentAttemptMinAggregateOutputType = {
   bookingId: string | null
   provider: string | null
   providerPaymentId: string | null
+  providerCheckoutSessionId: string | null
+  checkoutUrl: string | null
   providerIdempotencyKey: string | null
   status: $Enums.PaymentStatus | null
   amountMinor: bigint | null
@@ -54,6 +56,8 @@ export type PaymentAttemptMaxAggregateOutputType = {
   bookingId: string | null
   provider: string | null
   providerPaymentId: string | null
+  providerCheckoutSessionId: string | null
+  checkoutUrl: string | null
   providerIdempotencyKey: string | null
   status: $Enums.PaymentStatus | null
   amountMinor: bigint | null
@@ -69,6 +73,8 @@ export type PaymentAttemptCountAggregateOutputType = {
   bookingId: number
   provider: number
   providerPaymentId: number
+  providerCheckoutSessionId: number
+  checkoutUrl: number
   providerIdempotencyKey: number
   status: number
   amountMinor: number
@@ -94,6 +100,8 @@ export type PaymentAttemptMinAggregateInputType = {
   bookingId?: true
   provider?: true
   providerPaymentId?: true
+  providerCheckoutSessionId?: true
+  checkoutUrl?: true
   providerIdempotencyKey?: true
   status?: true
   amountMinor?: true
@@ -109,6 +117,8 @@ export type PaymentAttemptMaxAggregateInputType = {
   bookingId?: true
   provider?: true
   providerPaymentId?: true
+  providerCheckoutSessionId?: true
+  checkoutUrl?: true
   providerIdempotencyKey?: true
   status?: true
   amountMinor?: true
@@ -124,6 +134,8 @@ export type PaymentAttemptCountAggregateInputType = {
   bookingId?: true
   provider?: true
   providerPaymentId?: true
+  providerCheckoutSessionId?: true
+  checkoutUrl?: true
   providerIdempotencyKey?: true
   status?: true
   amountMinor?: true
@@ -226,6 +238,8 @@ export type PaymentAttemptGroupByOutputType = {
   bookingId: string
   provider: string
   providerPaymentId: string | null
+  providerCheckoutSessionId: string | null
+  checkoutUrl: string | null
   providerIdempotencyKey: string
   status: $Enums.PaymentStatus
   amountMinor: bigint
@@ -264,6 +278,8 @@ export type PaymentAttemptWhereInput = {
   bookingId?: Prisma.UuidFilter<"PaymentAttempt"> | string
   provider?: Prisma.StringFilter<"PaymentAttempt"> | string
   providerPaymentId?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
+  providerCheckoutSessionId?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
+  checkoutUrl?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
   providerIdempotencyKey?: Prisma.StringFilter<"PaymentAttempt"> | string
   status?: Prisma.EnumPaymentStatusFilter<"PaymentAttempt"> | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFilter<"PaymentAttempt"> | bigint | number
@@ -281,6 +297,8 @@ export type PaymentAttemptOrderByWithRelationInput = {
   bookingId?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   providerPaymentId?: Prisma.SortOrderInput | Prisma.SortOrder
+  providerCheckoutSessionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   providerIdempotencyKey?: Prisma.SortOrder
   status?: Prisma.SortOrder
   amountMinor?: Prisma.SortOrder
@@ -303,6 +321,8 @@ export type PaymentAttemptWhereUniqueInput = Prisma.AtLeast<{
   bookingId?: Prisma.UuidFilter<"PaymentAttempt"> | string
   provider?: Prisma.StringFilter<"PaymentAttempt"> | string
   providerPaymentId?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
+  providerCheckoutSessionId?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
+  checkoutUrl?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
   status?: Prisma.EnumPaymentStatusFilter<"PaymentAttempt"> | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFilter<"PaymentAttempt"> | bigint | number
   currency?: Prisma.StringFilter<"PaymentAttempt"> | string
@@ -319,6 +339,8 @@ export type PaymentAttemptOrderByWithAggregationInput = {
   bookingId?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   providerPaymentId?: Prisma.SortOrderInput | Prisma.SortOrder
+  providerCheckoutSessionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   providerIdempotencyKey?: Prisma.SortOrder
   status?: Prisma.SortOrder
   amountMinor?: Prisma.SortOrder
@@ -342,6 +364,8 @@ export type PaymentAttemptScalarWhereWithAggregatesInput = {
   bookingId?: Prisma.UuidWithAggregatesFilter<"PaymentAttempt"> | string
   provider?: Prisma.StringWithAggregatesFilter<"PaymentAttempt"> | string
   providerPaymentId?: Prisma.StringNullableWithAggregatesFilter<"PaymentAttempt"> | string | null
+  providerCheckoutSessionId?: Prisma.StringNullableWithAggregatesFilter<"PaymentAttempt"> | string | null
+  checkoutUrl?: Prisma.StringNullableWithAggregatesFilter<"PaymentAttempt"> | string | null
   providerIdempotencyKey?: Prisma.StringWithAggregatesFilter<"PaymentAttempt"> | string
   status?: Prisma.EnumPaymentStatusWithAggregatesFilter<"PaymentAttempt"> | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntWithAggregatesFilter<"PaymentAttempt"> | bigint | number
@@ -356,6 +380,8 @@ export type PaymentAttemptCreateInput = {
   id?: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -373,6 +399,8 @@ export type PaymentAttemptUncheckedCreateInput = {
   bookingId: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -388,6 +416,8 @@ export type PaymentAttemptUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -405,6 +435,8 @@ export type PaymentAttemptUncheckedUpdateInput = {
   bookingId?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -421,6 +453,8 @@ export type PaymentAttemptCreateManyInput = {
   bookingId: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -435,6 +469,8 @@ export type PaymentAttemptUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -450,6 +486,8 @@ export type PaymentAttemptUncheckedUpdateManyInput = {
   bookingId?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -480,6 +518,8 @@ export type PaymentAttemptCountOrderByAggregateInput = {
   bookingId?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   providerPaymentId?: Prisma.SortOrder
+  providerCheckoutSessionId?: Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrder
   providerIdempotencyKey?: Prisma.SortOrder
   status?: Prisma.SortOrder
   amountMinor?: Prisma.SortOrder
@@ -499,6 +539,8 @@ export type PaymentAttemptMaxOrderByAggregateInput = {
   bookingId?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   providerPaymentId?: Prisma.SortOrder
+  providerCheckoutSessionId?: Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrder
   providerIdempotencyKey?: Prisma.SortOrder
   status?: Prisma.SortOrder
   amountMinor?: Prisma.SortOrder
@@ -514,6 +556,8 @@ export type PaymentAttemptMinOrderByAggregateInput = {
   bookingId?: Prisma.SortOrder
   provider?: Prisma.SortOrder
   providerPaymentId?: Prisma.SortOrder
+  providerCheckoutSessionId?: Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrder
   providerIdempotencyKey?: Prisma.SortOrder
   status?: Prisma.SortOrder
   amountMinor?: Prisma.SortOrder
@@ -593,6 +637,8 @@ export type PaymentAttemptCreateWithoutBookingInput = {
   id?: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -608,6 +654,8 @@ export type PaymentAttemptUncheckedCreateWithoutBookingInput = {
   id?: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -653,6 +701,8 @@ export type PaymentAttemptScalarWhereInput = {
   bookingId?: Prisma.UuidFilter<"PaymentAttempt"> | string
   provider?: Prisma.StringFilter<"PaymentAttempt"> | string
   providerPaymentId?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
+  providerCheckoutSessionId?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
+  checkoutUrl?: Prisma.StringNullableFilter<"PaymentAttempt"> | string | null
   providerIdempotencyKey?: Prisma.StringFilter<"PaymentAttempt"> | string
   status?: Prisma.EnumPaymentStatusFilter<"PaymentAttempt"> | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFilter<"PaymentAttempt"> | bigint | number
@@ -667,6 +717,8 @@ export type PaymentAttemptCreateWithoutRefundsInput = {
   id?: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -683,6 +735,8 @@ export type PaymentAttemptUncheckedCreateWithoutRefundsInput = {
   bookingId: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -713,6 +767,8 @@ export type PaymentAttemptUpdateWithoutRefundsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -729,6 +785,8 @@ export type PaymentAttemptUncheckedUpdateWithoutRefundsInput = {
   bookingId?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -743,6 +801,8 @@ export type PaymentAttemptCreateManyBookingInput = {
   id?: string
   provider: string
   providerPaymentId?: string | null
+  providerCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   providerIdempotencyKey: string
   status?: $Enums.PaymentStatus
   amountMinor: bigint | number
@@ -757,6 +817,8 @@ export type PaymentAttemptUpdateWithoutBookingInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -772,6 +834,8 @@ export type PaymentAttemptUncheckedUpdateWithoutBookingInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -787,6 +851,8 @@ export type PaymentAttemptUncheckedUpdateManyWithoutBookingInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   provider?: Prisma.StringFieldUpdateOperationsInput | string
   providerPaymentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  providerCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   providerIdempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPaymentStatusFieldUpdateOperationsInput | $Enums.PaymentStatus
   amountMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
@@ -833,6 +899,8 @@ export type PaymentAttemptSelect<ExtArgs extends runtime.Types.Extensions.Intern
   bookingId?: boolean
   provider?: boolean
   providerPaymentId?: boolean
+  providerCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   providerIdempotencyKey?: boolean
   status?: boolean
   amountMinor?: boolean
@@ -851,6 +919,8 @@ export type PaymentAttemptSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   bookingId?: boolean
   provider?: boolean
   providerPaymentId?: boolean
+  providerCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   providerIdempotencyKey?: boolean
   status?: boolean
   amountMinor?: boolean
@@ -867,6 +937,8 @@ export type PaymentAttemptSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   bookingId?: boolean
   provider?: boolean
   providerPaymentId?: boolean
+  providerCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   providerIdempotencyKey?: boolean
   status?: boolean
   amountMinor?: boolean
@@ -883,6 +955,8 @@ export type PaymentAttemptSelectScalar = {
   bookingId?: boolean
   provider?: boolean
   providerPaymentId?: boolean
+  providerCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   providerIdempotencyKey?: boolean
   status?: boolean
   amountMinor?: boolean
@@ -893,7 +967,7 @@ export type PaymentAttemptSelectScalar = {
   updatedAt?: boolean
 }
 
-export type PaymentAttemptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "bookingId" | "provider" | "providerPaymentId" | "providerIdempotencyKey" | "status" | "amountMinor" | "currency" | "authorizedAt" | "capturedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["paymentAttempt"]>
+export type PaymentAttemptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "bookingId" | "provider" | "providerPaymentId" | "providerCheckoutSessionId" | "checkoutUrl" | "providerIdempotencyKey" | "status" | "amountMinor" | "currency" | "authorizedAt" | "capturedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["paymentAttempt"]>
 export type PaymentAttemptInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   booking?: boolean | Prisma.BookingDefaultArgs<ExtArgs>
   refunds?: boolean | Prisma.PaymentAttempt$refundsArgs<ExtArgs>
@@ -917,6 +991,8 @@ export type $PaymentAttemptPayload<ExtArgs extends runtime.Types.Extensions.Inte
     bookingId: string
     provider: string
     providerPaymentId: string | null
+    providerCheckoutSessionId: string | null
+    checkoutUrl: string | null
     providerIdempotencyKey: string
     status: $Enums.PaymentStatus
     amountMinor: bigint
@@ -1354,6 +1430,8 @@ export interface PaymentAttemptFieldRefs {
   readonly bookingId: Prisma.FieldRef<"PaymentAttempt", 'String'>
   readonly provider: Prisma.FieldRef<"PaymentAttempt", 'String'>
   readonly providerPaymentId: Prisma.FieldRef<"PaymentAttempt", 'String'>
+  readonly providerCheckoutSessionId: Prisma.FieldRef<"PaymentAttempt", 'String'>
+  readonly checkoutUrl: Prisma.FieldRef<"PaymentAttempt", 'String'>
   readonly providerIdempotencyKey: Prisma.FieldRef<"PaymentAttempt", 'String'>
   readonly status: Prisma.FieldRef<"PaymentAttempt", 'PaymentStatus'>
   readonly amountMinor: Prisma.FieldRef<"PaymentAttempt", 'BigInt'>

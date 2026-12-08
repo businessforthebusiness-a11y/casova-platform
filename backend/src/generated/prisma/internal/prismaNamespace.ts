@@ -2284,6 +2284,9 @@ export const ArrivalServiceOrderScalarFieldEnum = {
   currency: 'currency',
   totalMinor: 'totalMinor',
   status: 'status',
+  paymentStatus: 'paymentStatus',
+  stripeCheckoutSessionId: 'stripeCheckoutSessionId',
+  checkoutUrl: 'checkoutUrl',
   detailsJson: 'detailsJson',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -2369,6 +2372,8 @@ export const PaymentAttemptScalarFieldEnum = {
   bookingId: 'bookingId',
   provider: 'provider',
   providerPaymentId: 'providerPaymentId',
+  providerCheckoutSessionId: 'providerCheckoutSessionId',
+  checkoutUrl: 'checkoutUrl',
   providerIdempotencyKey: 'providerIdempotencyKey',
   status: 'status',
   amountMinor: 'amountMinor',

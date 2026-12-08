@@ -4,8 +4,10 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { CITY_BY_SLUG } from '../catalog/market-catalog.js';
+import type { BackendEnvironment } from '../config/environment.js';
 import {
   LODGING_SUPPLIERS,
   type LodgingSearchCommand,
@@ -19,6 +21,12 @@ import {
   SupplierSearchUnavailableError,
   type RankedOffer,
 } from '../integrations/provider-search.js';
+import {
+  calculateAllInTotalMinor,
+  computeMarketDealMetrics,
+  type DealMetric,
+  type PlatformFeeRule,
+} from '../pricing/price-calculator.js';
 import { HousingSearchDto } from './housing-search.dto.js';
 
 @Injectable()
@@ -27,7 +35,19 @@ export class HousingService {
     @Inject(LODGING_SUPPLIERS)
     private readonly suppliers: readonly LodgingSupplierPort[],
     private readonly catalog: CatalogService,
+    private readonly config: ConfigService<BackendEnvironment, true>,
   ) {}
+
+  private feeRule(): PlatformFeeRule {
+    const maxRaw = this.config.get('PLATFORM_MAX_FEE_MINOR', { infer: true });
+    return {
+      feeBps: BigInt(this.config.get('PLATFORM_FEE_BPS', { infer: true })),
+      minFeeMinor: BigInt(
+        this.config.get('PLATFORM_MIN_FEE_MINOR', { infer: true }),
+      ),
+      maxFeeMinor: maxRaw !== undefined ? BigInt(maxRaw) : undefined,
+    };
+  }
 
   async search(query: HousingSearchDto) {
     const cityInfo = CITY_BY_SLUG[query.city];
@@ -77,7 +97,9 @@ export class HousingService {
         getCurrency: (offer) => offer.currency,
         getIdentity: (offer) => `${offer.supplier}:${offer.supplierOfferId}`,
         isCurrentlyValid: isStayOfferValid,
-        isPriced: (offer) => offer.pricingAvailable !== false && (offer.supplierBaseMinor + offer.mandatoryFeesMinor) > 0n,
+        isPriced: (offer) =>
+          offer.pricingAvailable !== false &&
+          offer.supplierBaseMinor + offer.mandatoryFeesMinor > 0n,
         normalizeCurrency: async (offer, targetCurrency) => {
           if (offer.pricingAvailable === false) {
             return { ...offer, currency: targetCurrency };
@@ -96,15 +118,33 @@ export class HousingService {
           if (!convertedBase || !convertedFees) return null;
           const convDeposit =
             offer.depositMinor !== undefined
-              ? (await this.catalog.convertMinor(offer.depositMinor, offer.currency, targetCurrency))?.amountMinor
+              ? (
+                  await this.catalog.convertMinor(
+                    offer.depositMinor,
+                    offer.currency,
+                    targetCurrency,
+                  )
+                )?.amountMinor
               : undefined;
           const convMonthly =
             offer.monthlyRentMinor !== undefined
-              ? (await this.catalog.convertMinor(offer.monthlyRentMinor, offer.currency, targetCurrency))?.amountMinor
+              ? (
+                  await this.catalog.convertMinor(
+                    offer.monthlyRentMinor,
+                    offer.currency,
+                    targetCurrency,
+                  )
+                )?.amountMinor
               : undefined;
           const convUpfront =
             offer.upfrontMoveInMinor !== undefined
-              ? (await this.catalog.convertMinor(offer.upfrontMoveInMinor, offer.currency, targetCurrency))?.amountMinor
+              ? (
+                  await this.catalog.convertMinor(
+                    offer.upfrontMoveInMinor,
+                    offer.currency,
+                    targetCurrency,
+                  )
+                )?.amountMinor
               : undefined;
 
           return {
@@ -122,6 +162,25 @@ export class HousingService {
         },
       });
 
+      const rule = this.feeRule();
+      const applyCheckoutPricing = (
+        offer: NormalizedStayOffer,
+      ): NormalizedStayOffer => {
+        if ((offer.bookingMode ?? 'DIRECT_IN_APP') !== 'DIRECT_IN_APP') {
+          return offer;
+        }
+        const allIn = calculateAllInTotalMinor(
+          offer.supplierBaseMinor,
+          offer.mandatoryFeesMinor,
+          0n,
+          rule,
+        );
+        return {
+          ...offer,
+          supplierBaseMinor: allIn.presentedBaseMinor,
+        };
+      };
+
       const passesFilters = (offer: NormalizedStayOffer): boolean => {
         if (query.billsIncludedOnly && offer.billsIncluded !== true) {
           return false;
@@ -129,7 +188,10 @@ export class HousingService {
         if (query.cancellableOnly && offer.cancellable !== true) {
           return false;
         }
-        if (query.maxBudgetMinor !== undefined && offer.pricingAvailable !== false) {
+        if (
+          query.maxBudgetMinor !== undefined &&
+          offer.pricingAvailable !== false
+        ) {
           const total = offer.supplierBaseMinor + offer.mandatoryFeesMinor;
           const budgetTarget = offer.monthlyRentMinor ?? total;
           if (budgetTarget > BigInt(query.maxBudgetMinor)) return false;
@@ -137,12 +199,15 @@ export class HousingService {
         return true;
       };
 
-      const pricedOffers = batch.offers.filter(passesFilters);
+      const pricedOffers = batch.offers
+        .map(applyCheckoutPricing)
+        .filter(passesFilters);
       const directoryOffers = batch.directoryOffers.filter(passesFilters);
 
       const ranked = pricedOffers.map(toRankedOffer);
       const rankings = rankOffers(ranked, 'stay');
       const scores = bestValueScores(ranked, 'stay');
+      const dealMetrics = computeMarketDealMetrics(ranked);
       const nights = daysBetween(query.checkIn, query.checkOut);
 
       return {
@@ -159,7 +224,7 @@ export class HousingService {
           relocationGuideUrl: cityInfo.relocationGuideUrl,
         },
         comparison: {
-          method: 'final_stay_total_ecb_fx_normalized',
+          method: 'all_in_stay_ecb_fx_normalized',
           bestValueWeights: rankings.bestValueWeights,
         },
         rankings: {
@@ -171,7 +236,11 @@ export class HousingService {
         },
         providers: batch.providers,
         offers: pricedOffers.map((offer) =>
-          toStayOfferResponse(offer, scores.get(stayOfferId(offer)) ?? 0),
+          toStayOfferResponse(
+            offer,
+            scores.get(stayOfferId(offer)) ?? 0,
+            dealMetrics.get(stayOfferId(offer)),
+          ),
         ),
         directoryOffers: directoryOffers.map((offer) =>
           toStayOfferResponse(offer, 0),
@@ -220,7 +289,11 @@ function toRankedOffer(offer: NormalizedStayOffer): RankedOffer {
   };
 }
 
-function toStayOfferResponse(offer: NormalizedStayOffer, valueScore: number) {
+function toStayOfferResponse(
+  offer: NormalizedStayOffer,
+  valueScore: number,
+  dealMetric?: DealMetric,
+) {
   return {
     id: stayOfferId(offer),
     supplier: offer.supplier,
@@ -262,6 +335,8 @@ function toStayOfferResponse(offer: NormalizedStayOffer, valueScore: number) {
     contactPhone: offer.contactPhone ?? null,
     contactEmail: offer.contactEmail ?? null,
     valueScore,
+    dealLabel: dealMetric?.dealLabel ?? null,
+    savingsPercentVsMedian: dealMetric?.savingsPercentVsMedian ?? null,
     cancellationTerms: offer.cancellationTerms,
     display: offer.displaySnapshot,
   };

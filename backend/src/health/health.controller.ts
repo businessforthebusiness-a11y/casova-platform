@@ -35,6 +35,10 @@ export class HealthController {
         ),
         serpapi: Boolean(this.config.get('SERPAPI_API_KEY', { infer: true })),
         liteApi: Boolean(this.config.get('LITEAPI_API_KEY', { infer: true })),
+        amadeus: Boolean(
+          this.config.get('AMADEUS_CLIENT_ID', { infer: true }) &&
+            this.config.get('AMADEUS_CLIENT_SECRET', { infer: true }),
+        ),
         stripe: Boolean(this.config.get('STRIPE_SECRET_KEY', { infer: true })),
         databaseConfigured: this.prisma.isConfigured(),
         firebaseAuthConfigured: Boolean(

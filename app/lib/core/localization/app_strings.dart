@@ -62,10 +62,10 @@ class AppStrings {
       'search_flights': 'Search flights',
       'live_search_unavailable': 'Multi-source flight aggregator ready',
       'live_search_detail':
-          'Queries Duffel, Kiwi Tequila, Travelpayouts & Google Flights in parallel once supplier API keys are set on the backend.',
+          'Queries Duffel, Amadeus, Kiwi Tequila, Travelpayouts & Google Flights alongside multi-site direct route comparators.',
       'full_price': 'True total before checkout',
       'full_price_detail':
-          'Mandatory taxes, luggage, deposits & service fees are shown upfront — never hidden.',
+          'Mandatory taxes, luggage rules, and deposit terms are shown upfront in one clear rate.',
       'housing_title': 'Stays & housing',
       'housing_subtitle': 'Compare hotels, student residences, and roommates.',
       'short_stay': 'Hotels & short stay',
@@ -201,6 +201,15 @@ class AppStrings {
       'skip': 'Continue as guest',
       'list_view': 'List',
       'map_view': 'Coords',
+      'continue_with_google': 'Continue with Google',
+      'forgot_password': 'Forgot password?',
+      'edit_profile': 'Edit profile',
+      'pay_with_card': 'Pay with Visa / Card',
+      'verify_payment': 'Verify payment & issue ticket',
+      'view_eticket': 'View E-Ticket / Voucher',
+      'cancel_refund': 'Cancel & refund',
+      'display_name_label': 'Full name',
+      'phone_label': 'Phone number',
     },
     'fr': {
       'brand_name': 'Casova',
@@ -251,7 +260,7 @@ class AppStrings {
       'search_flights': 'Rechercher des vols',
       'live_search_unavailable': 'Agrégateur multi-sources prêt',
       'live_search_detail':
-          'Interroge Duffel, Kiwi, Travelpayouts et Google Flights dès activation des clés serveur.',
+          'Interroge Duffel, Amadeus, Kiwi, Travelpayouts et Google Flights avec liens multi-portails en parallèle.',
       'full_price': 'Total réel affiché',
       'full_price_detail':
           'Taxes, bagages, dépôts et frais obligatoires affichés dès le départ.',
@@ -387,6 +396,15 @@ class AppStrings {
       'skip': 'Continuer en invité',
       'list_view': 'Liste',
       'map_view': 'Coords',
+      'continue_with_google': 'Continuer avec Google',
+      'forgot_password': 'Mot de passe oublié ?',
+      'edit_profile': 'Modifier le profil',
+      'pay_with_card': 'Payer par carte Visa',
+      'verify_payment': 'Vérifier le paiement & billet',
+      'view_eticket': 'Voir E-billet / Bon',
+      'cancel_refund': 'Annuler et rembourser',
+      'display_name_label': 'Nom complet',
+      'phone_label': 'Téléphone',
     },
     'it': {
       'brand_name': 'Casova',
@@ -437,7 +455,7 @@ class AppStrings {
       'search_flights': 'Cerca voli',
       'live_search_unavailable': 'Aggregatore voli pronto',
       'live_search_detail':
-          'Interroga Duffel, Kiwi, Travelpayouts e Google Flights quando le chiavi API sono configurate.',
+          'Interroga Duffel, Amadeus, Kiwi, Travelpayouts e Google Flights insieme a portali multi-sito.',
       'full_price': 'Totale reale chiaro',
       'full_price_detail':
           'Tasse, bagagli, cauzioni e costi obbligatori mostrati subito.',
@@ -573,6 +591,15 @@ class AppStrings {
       'skip': 'Continua come ospite',
       'list_view': 'Lista',
       'map_view': 'Mappa/GPS',
+      'continue_with_google': 'Continua con Google',
+      'forgot_password': 'Password dimenticata?',
+      'edit_profile': 'Modifica profilo',
+      'pay_with_card': 'Paga con carta Visa',
+      'verify_payment': 'Verifica pagamento e biglietto',
+      'view_eticket': 'Vedi E-Ticket / Voucher',
+      'cancel_refund': 'Annulla e rimborsa',
+      'display_name_label': 'Nome completo',
+      'phone_label': 'Telefono',
     },
   };
 

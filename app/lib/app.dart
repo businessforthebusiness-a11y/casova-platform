@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/auth/casova_auth_service.dart';
 import 'core/localization/app_strings.dart';
 import 'core/network/backend_api_client.dart';
 import 'core/settings/app_settings_store.dart';
@@ -32,11 +33,15 @@ class _RelocationAppState extends State<RelocationApp> {
   double? _universityLat;
   double? _universityLon;
   String? _authToken;
+  String? _authRefreshToken;
   String? _authEmail;
+  String? _authDisplayName;
   String? _customApiBaseUrl;
   List<String> _completedChecklistIds = const [];
+  Map<String, dynamic>? _cloudCounts;
   final _settingsStore = AppSettingsStore();
   late final BackendApiClient _api;
+  late final CasovaAuthService _authService;
 
   @override
   void initState() {
@@ -50,7 +55,18 @@ class _RelocationAppState extends State<RelocationApp> {
     _marketCode = defaultMarket.code;
     _currencyCode = defaultMarket.defaultCurrency;
     _api = BackendApiClient();
+    _authService = CasovaAuthService(_api);
+    _api.onTokenRefresh = _refreshTokenForClient;
     unawaited(_restoreSettings());
+  }
+
+  Future<String?> _refreshTokenForClient() async {
+    final fresh = await _authService.refreshActiveIdToken(_authRefreshToken);
+    if (fresh != null && fresh.isNotEmpty) {
+      _authToken = fresh;
+      _persistSettings();
+    }
+    return fresh;
   }
 
   @override
@@ -84,15 +100,87 @@ class _RelocationAppState extends State<RelocationApp> {
       _universityLat = saved.universityLat;
       _universityLon = saved.universityLon;
       _authToken = saved.authToken;
+      _authRefreshToken = saved.authRefreshToken;
       _authEmail = saved.authEmail;
+      _authDisplayName = saved.authDisplayName;
       _customApiBaseUrl = saved.customApiBaseUrl;
       _completedChecklistIds = saved.completedChecklistIds;
     });
+    if (saved.authToken != null) {
+      unawaited(_syncAccountFromCloud());
+    }
+  }
+
+  Future<void> _syncAccountFromCloud() async {
+    if (_api.authToken == null) return;
+    final res = await _api.getDashboard();
+    if (!mounted || !res.isSuccess) return;
+    final profile = res.body['profile'] as Map?;
+    final plan = res.body['plan'] as Map?;
+    final counts = res.body['counts'] as Map?;
+    setState(() {
+      if (profile?['displayName'] is String &&
+          (profile!['displayName'] as String).isNotEmpty) {
+        _authDisplayName = profile['displayName'] as String;
+      }
+      if (profile?['email'] is String) {
+        _authEmail = profile!['email'] as String;
+      }
+      if (profile?['locale'] is String) {
+        final loc = AppStringsLocale.fromCode(profile!['locale'] as String);
+        if (loc != null) _locale = loc;
+      }
+      if (plan != null) {
+        final planMarket = TravelMarket.fromCode('${plan['market'] ?? _marketCode}');
+        _marketCode = planMarket.code;
+        if (plan['currency'] == 'EUR' || plan['currency'] == 'GBP') {
+          _currencyCode = plan['currency'] as String;
+        }
+        if (plan['city'] is String &&
+            planMarket.cityKeys.contains(plan['city'])) {
+          _destinationKey = plan['city'] as String;
+        }
+        if (plan['universityName'] is String) {
+          _universityName = plan['universityName'] as String;
+        }
+        if (plan['checklistJson'] is List) {
+          _completedChecklistIds = (plan['checklistJson'] as List)
+              .whereType<String>()
+              .toList();
+        }
+      }
+      if (counts != null) {
+        _cloudCounts = Map<String, dynamic>.from(counts);
+      }
+    });
+    _persistSettings();
+  }
+
+  void _pushPlanToCloud() {
+    if (_api.authToken == null) return;
+    unawaited(
+      _api.updateMe({
+        'locale': _locale.languageCode,
+        'homeMarket': _marketCode,
+        'preferredCurrency': _currencyCode,
+      }).catchError((Object _) => ApiResponse.unreachable()),
+    );
+    final city = _destinationKey ?? TravelMarket.fromCode(_marketCode).cityKeys.first;
+    unawaited(
+      _api.upsertPlan({
+        'market': _marketCode,
+        'city': city,
+        if (_universityName != null) 'universityName': _universityName,
+        'currency': _currencyCode,
+        'checklistJson': _completedChecklistIds,
+      }).catchError((Object _) => ApiResponse.unreachable()),
+    );
   }
 
   void _changeLocale(Locale locale) {
     setState(() => _locale = locale);
     _persistSettings();
+    _pushPlanToCloud();
   }
 
   void _changeMarket(String marketCode) {
@@ -108,20 +196,33 @@ class _RelocationAppState extends State<RelocationApp> {
       }
     });
     _persistSettings();
+    _pushPlanToCloud();
   }
 
   void _changeCurrency(String currencyCode) {
     setState(() => _currencyCode = currencyCode);
     _persistSettings();
+    _pushPlanToCloud();
   }
 
-  void _changeAuth(String? token, String? email) {
+  Future<void> _changeAuth(
+    String? token,
+    String? refreshToken,
+    String? email,
+    String? displayName,
+  ) async {
     _api.updateAuthToken(token);
     setState(() {
       _authToken = token;
+      _authRefreshToken = refreshToken;
       _authEmail = email;
+      _authDisplayName = displayName;
+      if (token == null) _cloudCounts = null;
     });
     _persistSettings();
+    if (token != null) {
+      await _syncAccountFromCloud();
+    }
   }
 
   void _changeApiBaseUrl(String rawUrl) {
@@ -139,6 +240,7 @@ class _RelocationAppState extends State<RelocationApp> {
       _universityLon = lon;
     });
     _persistSettings();
+    _pushPlanToCloud();
   }
 
   void _toggleChecklist(String id) {
@@ -150,6 +252,7 @@ class _RelocationAppState extends State<RelocationApp> {
     }
     setState(() => _completedChecklistIds = updated);
     _persistSettings();
+    _pushPlanToCloud();
   }
 
   void _persistSettings() {
@@ -166,7 +269,9 @@ class _RelocationAppState extends State<RelocationApp> {
               universityLat: _universityLat,
               universityLon: _universityLon,
               authToken: _authToken,
+              authRefreshToken: _authRefreshToken,
               authEmail: _authEmail,
+              authDisplayName: _authDisplayName,
               customApiBaseUrl: _customApiBaseUrl,
               completedChecklistIds: _completedChecklistIds,
             ),
@@ -202,6 +307,7 @@ class _RelocationAppState extends State<RelocationApp> {
         _universityLon = null;
       });
       _persistSettings();
+      _pushPlanToCloud();
     }
   }
 
@@ -269,12 +375,19 @@ class _RelocationAppState extends State<RelocationApp> {
               marketCode: _marketCode,
               currencyCode: _currencyCode,
               api: _api,
+              authService: _authService,
               authEmail: _authEmail,
+              authDisplayName: _authDisplayName,
+              destinationKey: _destinationKey,
+              universityName: _universityName,
+              completedChecklistCount: _completedChecklistIds.length,
+              cloudCounts: _cloudCounts,
               onAuthChanged: _changeAuth,
               onChangeLocale: _changeLocale,
               onChangeMarket: _changeMarket,
               onChangeCurrency: _changeCurrency,
               onChangeApiBaseUrl: _changeApiBaseUrl,
+              onSyncAccount: _syncAccountFromCloud,
             ),
           ];
 

@@ -112,20 +112,30 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
   async handleBookingSubmit(bookingId: string): Promise<void> {
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
-      include: { quote: true, paymentAttempts: true, supplierAttempts: true },
+      include: { user: true, quote: true, paymentAttempts: true, supplierAttempts: true },
     });
     if (!booking) return;
 
-    // Step 1: Payment authorization if still CREATED
+    // Step 1: Create Visa/Card Checkout Session if no payment attempt exists yet
     let paymentAttempt = booking.paymentAttempts[0];
     if (!paymentAttempt && this.stripe.isEnabled()) {
       const idemKey = `pay_${booking.id}`;
-      const authResult = await this.stripe.authorize(
+      const snapshot = booking.quote.resultSnapshot as Record<string, unknown>;
+      const title =
+        booking.productType === 'FLIGHT'
+          ? `Casova Flight (${booking.publicReference})`
+          : `Casova Stay: ${typeof snapshot?.propertyName === 'string' ? snapshot.propertyName : booking.publicReference}`;
+
+      const session = await this.stripe.createCheckoutSession(
         {
           bookingReference: booking.publicReference,
+          productTitle: title.slice(0, 120),
           amountMinor: booking.totalMinor,
           currency: booking.currency,
           idempotencyKey: idemKey,
+          customerEmail: booking.user.email,
+          manualCapture: true,
+          kind: 'booking',
         },
         AbortSignal.timeout(10_000),
       );
@@ -134,33 +144,26 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
         data: {
           bookingId: booking.id,
           provider: 'stripe',
-          providerPaymentId: authResult.providerPaymentId,
+          providerPaymentId: session.paymentIntentId ?? null,
+          providerCheckoutSessionId: session.sessionId,
+          checkoutUrl: session.checkoutUrl,
           providerIdempotencyKey: idemKey,
-          status: authResult.status,
+          status: 'REQUIRES_ACTION',
           amountMinor: booking.totalMinor,
           currency: booking.currency,
-          authorizedAt: authResult.status === 'AUTHORIZED' ? new Date() : null,
         },
       });
 
-      const nextBookingStatus =
-        authResult.status === 'AUTHORIZED'
-          ? 'PAYMENT_AUTHORIZED'
-          : authResult.status === 'REQUIRES_ACTION'
-            ? 'AWAITING_PAYMENT'
-            : 'MANUAL_REVIEW';
-
-      assertBookingTransition(booking.bookingStatus, nextBookingStatus);
+      assertBookingTransition(booking.bookingStatus, 'AWAITING_PAYMENT');
       await this.prisma.booking.update({
         where: { id: booking.id },
         data: {
-          bookingStatus: nextBookingStatus,
-          paymentStatus: authResult.status,
+          bookingStatus: 'AWAITING_PAYMENT',
+          paymentStatus: 'REQUIRES_ACTION',
           version: { increment: 1 },
         },
       });
-
-      if (authResult.status !== 'AUTHORIZED') return;
+      return;
     }
 
     const refreshed = await this.prisma.booking.findUnique({
@@ -251,19 +254,29 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
         skipDuplicates: true,
       });
 
-      for (const docId of supplierResult.documentIds) {
+      const issuedDocIds =
+        supplierResult.status === 'CONFIRMED' && supplierResult.documentIds.length === 0
+          ? [`DOC-${supplierResult.supplierReference}`]
+          : supplierResult.documentIds;
+
+      for (const docId of issuedDocIds) {
         const key = `bookings/${refreshed.publicReference}/${docId}`;
         const checksum = createHash('sha256').update(key).digest('hex');
-        await tx.bookingDocument.create({
-          data: {
-            bookingId: refreshed.id,
-            kind: refreshed.productType === 'FLIGHT' ? 'ETICKET' : 'VOUCHER',
-            supplierDocumentId: docId,
-            privateStorageKey: key,
-            checksumSha256: checksum,
-            issuedAt: new Date(),
-          },
+        const exists = await tx.bookingDocument.findFirst({
+          where: { bookingId: refreshed.id, supplierDocumentId: docId },
         });
+        if (!exists) {
+          await tx.bookingDocument.create({
+            data: {
+              bookingId: refreshed.id,
+              kind: refreshed.productType === 'FLIGHT' ? 'ETICKET' : 'VOUCHER',
+              supplierDocumentId: docId,
+              privateStorageKey: key,
+              checksumSha256: checksum,
+              issuedAt: new Date(),
+            },
+          });
+        }
       }
 
       const nextStatus =
@@ -301,21 +314,29 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
     const attempt = refreshed.paymentAttempts[0];
     if (attempt?.providerPaymentId && this.stripe.isEnabled()) {
       if (supplierResult.status === 'CONFIRMED') {
-        await this.stripe.capture(
-          attempt.providerPaymentId,
-          `cap_${refreshed.id}`,
-          AbortSignal.timeout(8_000),
-        );
+        if (attempt.status === 'AUTHORIZED') {
+          await this.stripe.capture(
+            attempt.providerPaymentId,
+            `cap_${refreshed.id}`,
+            AbortSignal.timeout(8_000),
+          );
+        }
         await this.prisma.$transaction(async (tx) => {
-          assertPaymentTransition(attempt.status, 'CAPTURED');
-          await tx.paymentAttempt.update({
-            where: { id: attempt.id },
-            data: { status: 'CAPTURED', capturedAt: new Date() },
-          });
+          if (attempt.status !== 'CAPTURED') {
+            assertPaymentTransition(attempt.status, 'CAPTURED');
+            await tx.paymentAttempt.update({
+              where: { id: attempt.id },
+              data: { status: 'CAPTURED', capturedAt: new Date() },
+            });
+          }
+          const feeMinor = refreshed.quote.platformFeeMinor;
+          const supplierNetMinor =
+            attempt.amountMinor > feeMinor ? attempt.amountMinor - feeMinor : attempt.amountMinor;
+
           assertJournalTransfer({
             debitAccountCode: 'psp.stripe.clearing',
             creditAccountCode: 'supplier.settlement.payable',
-            amountMinor: attempt.amountMinor,
+            amountMinor: supplierNetMinor,
             currency: attempt.currency,
           });
           await tx.journalEntry.createMany({
@@ -325,12 +346,35 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
               idempotencyKey: `cap_${refreshed.id}`,
               debitAccountCode: 'psp.stripe.clearing',
               creditAccountCode: 'supplier.settlement.payable',
-              amountMinor: attempt.amountMinor,
+              amountMinor: supplierNetMinor,
               currency: attempt.currency,
-              externalReference: attempt.providerPaymentId,
+              externalReference: attempt.providerPaymentId ?? undefined,
             },
             skipDuplicates: true,
           });
+
+          if (feeMinor > 0n && attempt.amountMinor > feeMinor) {
+            assertJournalTransfer({
+              debitAccountCode: 'psp.stripe.clearing',
+              creditAccountCode: 'platform.commission.revenue',
+              amountMinor: feeMinor,
+              currency: attempt.currency,
+            });
+            await tx.journalEntry.createMany({
+              data: {
+                bookingId: refreshed.id,
+                eventType: 'PLATFORM_COMMISSION_EARNED',
+                idempotencyKey: `fee_${refreshed.id}`,
+                debitAccountCode: 'psp.stripe.clearing',
+                creditAccountCode: 'platform.commission.revenue',
+                amountMinor: feeMinor,
+                currency: attempt.currency,
+                externalReference: attempt.providerPaymentId ?? undefined,
+              },
+              skipDuplicates: true,
+            });
+          }
+
           await tx.booking.update({
             where: { id: refreshed.id },
             data: { paymentStatus: 'CAPTURED', version: { increment: 1 } },

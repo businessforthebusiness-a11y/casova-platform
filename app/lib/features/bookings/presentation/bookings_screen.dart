@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/network/backend_api_client.dart';
@@ -42,7 +43,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
   @override
   void didUpdateWidget(covariant BookingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.marketCode != widget.marketCode) {
+    if (oldWidget.marketCode != widget.marketCode ||
+        oldWidget.api.authToken != widget.api.authToken) {
       unawaited(_refresh());
     }
   }
@@ -50,9 +52,9 @@ class _BookingsScreenState extends State<BookingsScreen> {
   Future<void> _refresh() async {
     setState(() => _loading = true);
     final srvRes = await widget.api.listServices(market: widget.marketCode);
-    var bookings = _bookings;
-    var inquiries = _inquiries;
-    var orders = _serviceOrders;
+    var bookings = const <Map<String, dynamic>>[];
+    var inquiries = const <Map<String, dynamic>>[];
+    var orders = const <Map<String, dynamic>>[];
 
     if (widget.api.authToken != null) {
       final results = await Future.wait([
@@ -73,6 +75,201 @@ class _BookingsScreenState extends State<BookingsScreen> {
       _inquiries = inquiries;
       _serviceOrders = orders;
     });
+  }
+
+  Future<void> _launchCheckout(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _syncPayment(String publicReference) async {
+    setState(() => _loading = true);
+    final res = await widget.api.syncBookingPayment(publicReference);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.isSuccess
+              ? 'Booking $publicReference: ${res.body['bookingStatus']} · Ticket: ${res.body['ticketStatus']}'
+              : (res.message ?? 'Could not verify payment right now.'),
+        ),
+      ),
+    );
+    await _refresh();
+  }
+
+  Future<void> _openTicketPass(String publicReference) async {
+    setState(() => _loading = true);
+    final res = await widget.api.getTicket(publicReference);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (!res.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message ?? 'Unable to load ticket.')),
+      );
+      return;
+    }
+
+    final ticket = res.body;
+    final itinerary = ticket['itinerary'] is Map
+        ? Map<String, dynamic>.from(ticket['itinerary'] as Map)
+        : const <String, dynamic>{};
+    final segments = _listOfMaps(itinerary['segments']);
+    final travellers = _listOfMaps(ticket['travellers']);
+    final docs = _listOfMaps(ticket['documents']);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => SafeArea(
+        child: Container(
+          constraints: const BoxConstraints(maxHeight: 560),
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.confirmation_number_rounded,
+                        color: AppColors.teal),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ticket['productType'] == 'FLIGHT'
+                            ? 'Electronic Flight Ticket'
+                            : 'Accommodation Voucher',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    Chip(label: Text('${ticket['ticketStatus']}')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Casova Reference: ${ticket['publicReference']}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (ticket['pnr'] != null)
+                        Text('Supplier PNR / Conf: ${ticket['pnr']}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.teal)),
+                      Text(
+                          'Status: ${ticket['bookingStatus']} · Payment: ${ticket['paymentStatus']}'),
+                      Text(
+                          'Total Paid: ${_money(ticket['totalMinor'], '${ticket['currency']}')}'),
+                    ],
+                  ),
+                ),
+                if (travellers.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SectionHeading(title: 'Travellers'),
+                  const SizedBox(height: 6),
+                  ...travellers.map(
+                    (t) => Text(
+                        '• ${t['givenName'] ?? ''} ${t['familyName'] ?? ''} (${t['dateOfBirth'] ?? ''})'),
+                  ),
+                ],
+                if (segments.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SectionHeading(title: 'Flight Segments'),
+                  const SizedBox(height: 6),
+                  ...segments.map(
+                    (s) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        '${s['origin']} → ${s['destination']} · ${s['marketingCarrier']} ${s['flightNumber']}\nDeparts: ${s['departureAt']} · Arrives: ${s['arrivalAt']}',
+                      ),
+                    ),
+                  ),
+                ] else if (itinerary['propertyName'] != null) ...[
+                  const SizedBox(height: 12),
+                  SectionHeading(title: 'Property Details'),
+                  const SizedBox(height: 6),
+                  Text('${itinerary['propertyName']}'),
+                  if (itinerary['area'] != null) Text('Area: ${itinerary['area']}'),
+                  if (itinerary['roomDescription'] != null)
+                    Text('${itinerary['roomDescription']}'),
+                ],
+                if (docs.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SectionHeading(title: 'Issued Documents'),
+                  const SizedBox(height: 6),
+                  ...docs.map(
+                    (d) => SurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${d['kind']}: ${d['documentNumber'] ?? 'ISSUED'}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text('Issued: ${d['issuedAt']}',
+                              style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                PrimaryActionButton(
+                  label: 'Close',
+                  icon: Icons.check_rounded,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _cancelBooking(String publicReference) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel booking?'),
+        content: Text(
+          'Cancel $publicReference and automatically void/refund eligible Visa payments with the supplier?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep booking'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Cancel & refund'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _loading = true);
+    final res = await widget.api.cancelBooking(publicReference);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.isSuccess
+              ? 'Booking $publicReference status: ${res.body['bookingStatus']}'
+              : (res.message ?? 'Cancellation could not complete.'),
+        ),
+      ),
+    );
+    await _refresh();
   }
 
   Future<void> _orderService(Map<String, dynamic> service) async {
@@ -96,6 +293,11 @@ class _BookingsScreenState extends State<BookingsScreen> {
       'scheduledDate': '2027-09-01',
     });
     if (!mounted) return;
+    final checkoutUrl = res.body['order']?['checkoutUrl'] as String?;
+    if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
+      await _launchCheckout(checkoutUrl);
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -108,9 +310,34 @@ class _BookingsScreenState extends State<BookingsScreen> {
     await _refresh();
   }
 
+  Future<void> _syncServicePayment(String bookingReference) async {
+    setState(() => _loading = true);
+    final res = await widget.api.syncServiceOrderPayment(bookingReference);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.isSuccess
+              ? 'Service $bookingReference: ${res.body['order']?['status']} (${res.body['order']?['paymentStatus']})'
+              : (res.message ?? 'Unable to sync service payment.'),
+        ),
+      ),
+    );
+    await _refresh();
+  }
+
   List<Map<String, dynamic>> _listOfMaps(Object? raw) => raw is List
       ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
       : const [];
+
+  String _money(Object? minorValue, String currency) {
+    final minor = BigInt.tryParse('$minorValue');
+    if (minor == null || currency.isEmpty) return '—';
+    final major = minor ~/ BigInt.from(100);
+    final fraction = (minor.abs() % BigInt.from(100)).toString().padLeft(2, '0');
+    return '$currency $major.$fraction';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -172,30 +399,87 @@ class _BookingsScreenState extends State<BookingsScreen> {
                 ),
               )
             else
-              ..._bookings.map(
-                (b) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+              ..._bookings.map((b) {
+                final ref = '${b['publicReference']}';
+                final status = '${b['bookingStatus']}';
+                final checkoutUrl = b['checkoutUrl'] as String?;
+                final canCancel =
+                    status != 'CANCELLED' &&
+                    status != 'CANCEL_PENDING' &&
+                    status != 'FAILED';
+                final docs = (b['documents'] as List?) ?? const [];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: SurfaceCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Text(
-                              '${b['publicReference']}',
-                              style: Theme.of(context).textTheme.titleMedium,
+                            Expanded(
+                              child: Text(
+                                ref,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
-                            const Spacer(),
-                            Chip(label: Text('${b['bookingStatus']}')),
+                            Chip(label: Text(status)),
                           ],
                         ),
-                        Text('Supplier: ${b['supplier']} · Ticket: ${b['ticketStatus']}'),
-                        Text('Total: ${b['currency']} ${(int.tryParse('${b['totalMinor']}') ?? 0) / 100}'),
+                        const SizedBox(height: 4),
+                        Text(
+                            'Supplier: ${b['supplier']} · Payment: ${b['paymentStatus']} · Ticket: ${b['ticketStatus']}'),
+                        if (b['supplierReference'] != null)
+                          Text('PNR / Conf: ${b['supplierReference']}'),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Total: ${_money(b['totalMinor'], '${b['currency']}')}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.teal,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (status == 'AWAITING_PAYMENT' &&
+                                checkoutUrl != null &&
+                                checkoutUrl.isNotEmpty)
+                              FilledButton.icon(
+                                onPressed: () => _launchCheckout(checkoutUrl),
+                                icon: const Icon(Icons.credit_card_rounded, size: 16),
+                                label: Text(strings.text('pay_with_card')),
+                              ),
+                            if (status == 'AWAITING_PAYMENT' ||
+                                status == 'PAYMENT_AUTHORIZED')
+                              FilledButton.tonalIcon(
+                                onPressed: () => _syncPayment(ref),
+                                icon: const Icon(Icons.verified_rounded, size: 16),
+                                label: Text(strings.text('verify_payment')),
+                              ),
+                            if (status == 'CONFIRMED' ||
+                                b['ticketStatus'] == 'ISSUED' ||
+                                docs.isNotEmpty)
+                              FilledButton.icon(
+                                onPressed: () => _openTicketPass(ref),
+                                icon: const Icon(
+                                    Icons.confirmation_number_outlined,
+                                    size: 16),
+                                label: Text(strings.text('view_eticket')),
+                              ),
+                            if (canCancel)
+                              OutlinedButton(
+                                onPressed: () => _cancelBooking(ref),
+                                child: Text(strings.text('cancel_refund')),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
           ] else if (_subTab == 1) ...[
             if (_inquiries.isEmpty)
               const NoticeCard(
@@ -231,21 +515,45 @@ class _BookingsScreenState extends State<BookingsScreen> {
             if (_serviceOrders.isNotEmpty) ...[
               SectionHeading(title: 'Your active orders'),
               const SizedBox(height: 8),
-              ..._serviceOrders.map(
-                (o) => Padding(
+              ..._serviceOrders.map((o) {
+                final srvRef = '${o['bookingReference']}';
+                final checkoutUrl = o['checkoutUrl'] as String?;
+                return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: SurfaceCard(
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text('${o['serviceCode']} · ${o['bookingReference']}'),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text('${o['serviceCode']} · $srvRef'),
+                            ),
+                            Chip(label: Text('${o['status']}')),
+                          ],
                         ),
-                        Chip(label: Text('${o['status']}')),
+                        Text('Payment: ${o['paymentStatus'] ?? 'REQUESTED'}'),
+                        if (checkoutUrl != null && checkoutUrl.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              FilledButton.tonal(
+                                onPressed: () => _launchCheckout(checkoutUrl),
+                                child: Text(strings.text('pay_with_card')),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => _syncServicePayment(srvRef),
+                                child: const Text('Verify'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
               const SizedBox(height: 14),
             ],
             if (_services.isEmpty)
@@ -285,7 +593,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
                           alignment: Alignment.centerRight,
                           child: FilledButton.tonal(
                             onPressed: () => _orderService(srv),
-                            child: const Text('Request service'),
+                            child: const Text('Order / Pay'),
                           ),
                         ),
                       ],

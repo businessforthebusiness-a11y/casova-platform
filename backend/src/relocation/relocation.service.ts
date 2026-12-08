@@ -8,6 +8,7 @@ import {
 import { AuthService } from '../auth/auth.service.js';
 import type { Principal } from '../auth/principal.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { StripePaymentAdapter } from '../integrations/payments/stripe-payment.adapter.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreateFavoriteDto,
@@ -115,6 +116,7 @@ export class RelocationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
+    private readonly stripe: StripePaymentAdapter,
   ) {}
 
   private assertDb() {
@@ -576,6 +578,8 @@ export class RelocationService {
         currency: o.currency,
         totalMinor: o.totalMinor.toString(),
         status: o.status,
+        paymentStatus: o.paymentStatus,
+        checkoutUrl: o.paymentStatus === 'PAID' ? null : o.checkoutUrl,
         createdAt: o.createdAt.toISOString(),
       })),
     };
@@ -591,6 +595,32 @@ export class RelocationService {
     }
     const user = await this.auth.ensureUser(principal);
     const ref = `SRV-${randomBytes(4).toString('hex').toUpperCase()}`;
+
+    let stripeCheckoutSessionId: string | null = null;
+    let checkoutUrl: string | null = null;
+    let paymentStatus = def.feeMinor === 0 ? 'NOT_REQUIRED' : 'UNPAID';
+    let orderStatus = 'REQUESTED';
+
+    if (def.feeMinor > 0 && this.stripe.isEnabled()) {
+      const session = await this.stripe.createCheckoutSession(
+        {
+          bookingReference: ref,
+          productTitle: `Casova Arrival: ${def.titleEn} (${dto.city})`,
+          amountMinor: BigInt(def.feeMinor),
+          currency: def.currency,
+          idempotencyKey: `srv_${ref}`,
+          customerEmail: user.email,
+          manualCapture: false,
+          kind: 'service',
+        },
+        AbortSignal.timeout(10_000),
+      );
+      stripeCheckoutSessionId = session.sessionId;
+      checkoutUrl = session.checkoutUrl;
+      paymentStatus = 'REQUIRES_ACTION';
+      orderStatus = 'AWAITING_PAYMENT';
+    }
+
     const order = await this.prisma.arrivalServiceOrder.create({
       data: {
         userId: user.id,
@@ -601,6 +631,10 @@ export class RelocationService {
         scheduledDate: dto.scheduledDate,
         currency: def.currency,
         totalMinor: BigInt(def.feeMinor),
+        status: orderStatus,
+        paymentStatus,
+        stripeCheckoutSessionId,
+        checkoutUrl,
         detailsJson: { notes: dto.notes ?? null } as Prisma.InputJsonObject,
       },
     });
@@ -609,6 +643,60 @@ export class RelocationService {
         bookingReference: order.bookingReference,
         serviceCode: order.serviceCode,
         status: order.status,
+        paymentStatus: order.paymentStatus,
+        checkoutUrl: order.checkoutUrl,
+        totalMinor: order.totalMinor.toString(),
+        currency: order.currency,
+      },
+    };
+  }
+
+  async syncServiceOrderPayment(principal: Principal, bookingReference: string) {
+    this.assertDb();
+    const user = await this.auth.ensureUser(principal);
+    const order = await this.prisma.arrivalServiceOrder.findFirst({
+      where: { bookingReference, userId: user.id },
+    });
+    if (!order) {
+      throw new NotFoundException({ code: 'SERVICE_ORDER_NOT_FOUND' });
+    }
+    if (
+      order.stripeCheckoutSessionId &&
+      order.paymentStatus !== 'PAID' &&
+      this.stripe.isEnabled()
+    ) {
+      const verified = await this.stripe.retrieveCheckoutSession(
+        order.stripeCheckoutSessionId,
+        AbortSignal.timeout(10_000),
+      );
+      if (
+        verified.paymentStatus === 'CAPTURED' ||
+        verified.paymentStatus === 'AUTHORIZED'
+      ) {
+        const updated = await this.prisma.arrivalServiceOrder.update({
+          where: { id: order.id },
+          data: { paymentStatus: 'PAID', status: 'CONFIRMED' },
+        });
+        return {
+          order: {
+            bookingReference: updated.bookingReference,
+            serviceCode: updated.serviceCode,
+            status: updated.status,
+            paymentStatus: updated.paymentStatus,
+            checkoutUrl: null,
+            totalMinor: updated.totalMinor.toString(),
+            currency: updated.currency,
+          },
+        };
+      }
+    }
+    return {
+      order: {
+        bookingReference: order.bookingReference,
+        serviceCode: order.serviceCode,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        checkoutUrl: order.paymentStatus === 'PAID' ? null : order.checkoutUrl,
         totalMinor: order.totalMinor.toString(),
         currency: order.currency,
       },

@@ -16,7 +16,9 @@ class SavedAppSettings {
     this.universityLat,
     this.universityLon,
     this.authToken,
+    this.authRefreshToken,
     this.authEmail,
+    this.authDisplayName,
     this.customApiBaseUrl,
     this.completedChecklistIds = const [],
   });
@@ -30,7 +32,9 @@ class SavedAppSettings {
   final double? universityLat;
   final double? universityLon;
   final String? authToken;
+  final String? authRefreshToken;
   final String? authEmail;
+  final String? authDisplayName;
   final String? customApiBaseUrl;
   final List<String> completedChecklistIds;
 }
@@ -66,7 +70,9 @@ class AppSettingsStore {
       universityLat: await _preferences.getDouble('university_lat'),
       universityLon: await _preferences.getDouble('university_lon'),
       authToken: await _preferences.getString('auth_token'),
+      authRefreshToken: await _preferences.getString('auth_refresh_token'),
       authEmail: await _preferences.getString('auth_email'),
+      authDisplayName: await _preferences.getString('auth_display_name'),
       customApiBaseUrl: await _preferences.getString('api_base_url'),
       completedChecklistIds: checklistIds,
     );
@@ -101,11 +107,25 @@ class AppSettingsStore {
     }
     if (settings.authToken == null) {
       await _preferences.remove('auth_token');
+      await _preferences.remove('auth_refresh_token');
       await _preferences.remove('auth_email');
+      await _preferences.remove('auth_display_name');
     } else {
       await _preferences.setString('auth_token', settings.authToken!);
+      if (settings.authRefreshToken != null) {
+        await _preferences.setString(
+          'auth_refresh_token',
+          settings.authRefreshToken!,
+        );
+      }
       if (settings.authEmail != null) {
         await _preferences.setString('auth_email', settings.authEmail!);
+      }
+      if (settings.authDisplayName != null) {
+        await _preferences.setString(
+          'auth_display_name',
+          settings.authDisplayName!,
+        );
       }
     }
     if (settings.customApiBaseUrl == null ||

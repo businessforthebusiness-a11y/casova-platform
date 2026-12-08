@@ -120,4 +120,19 @@ void test('StripePaymentAdapter verifies valid HMAC webhook signatures and rejec
       'stripe-signature': `t=${ts},v1=deadbeef`,
     }),
   );
+
+  const csPayload = JSON.stringify({
+    id: 'evt_cs_1',
+    type: 'checkout.session.completed',
+    data: { object: { id: 'cs_test_999', payment_intent: 'pi_999', payment_status: 'unpaid' } },
+  });
+  const csSig = createHmac('sha256', secret)
+    .update(`${ts}.${csPayload}`)
+    .digest('hex');
+  const csVerified = await adapter.verifyWebhook(Buffer.from(csPayload, 'utf8'), {
+    'stripe-signature': `t=${ts},v1=${csSig}`,
+  });
+  assert.equal(csVerified.sessionId, 'cs_test_999');
+  assert.equal(csVerified.providerPaymentId, 'pi_999');
+  assert.equal(csVerified.paymentStatus, 'AUTHORIZED');
 });

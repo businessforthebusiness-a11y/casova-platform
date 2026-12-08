@@ -57,6 +57,15 @@ export class AuthController {
     return this.auth.updateProfile(principal, dto);
   }
 
+  @Get('me/dashboard')
+  @ApiOperation({
+    summary:
+      'Restore complete user profile, saved relocation plan, and personal activity counts on sign-in.',
+  })
+  dashboard(@CurrentPrincipal() principal: Principal) {
+    return this.auth.getDashboard(principal);
+  }
+
   @Get('me/export')
   @ApiOperation({ summary: 'GDPR personal data export.' })
   exportData(@CurrentPrincipal() principal: Principal) {

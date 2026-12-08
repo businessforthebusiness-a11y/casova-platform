@@ -45,6 +45,9 @@ export type ArrivalServiceOrderMinAggregateOutputType = {
   currency: string | null
   totalMinor: bigint | null
   status: string | null
+  paymentStatus: string | null
+  stripeCheckoutSessionId: string | null
+  checkoutUrl: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -60,6 +63,9 @@ export type ArrivalServiceOrderMaxAggregateOutputType = {
   currency: string | null
   totalMinor: bigint | null
   status: string | null
+  paymentStatus: string | null
+  stripeCheckoutSessionId: string | null
+  checkoutUrl: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -75,6 +81,9 @@ export type ArrivalServiceOrderCountAggregateOutputType = {
   currency: number
   totalMinor: number
   status: number
+  paymentStatus: number
+  stripeCheckoutSessionId: number
+  checkoutUrl: number
   detailsJson: number
   createdAt: number
   updatedAt: number
@@ -101,6 +110,9 @@ export type ArrivalServiceOrderMinAggregateInputType = {
   currency?: true
   totalMinor?: true
   status?: true
+  paymentStatus?: true
+  stripeCheckoutSessionId?: true
+  checkoutUrl?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -116,6 +128,9 @@ export type ArrivalServiceOrderMaxAggregateInputType = {
   currency?: true
   totalMinor?: true
   status?: true
+  paymentStatus?: true
+  stripeCheckoutSessionId?: true
+  checkoutUrl?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -131,6 +146,9 @@ export type ArrivalServiceOrderCountAggregateInputType = {
   currency?: true
   totalMinor?: true
   status?: true
+  paymentStatus?: true
+  stripeCheckoutSessionId?: true
+  checkoutUrl?: true
   detailsJson?: true
   createdAt?: true
   updatedAt?: true
@@ -234,6 +252,9 @@ export type ArrivalServiceOrderGroupByOutputType = {
   currency: string
   totalMinor: bigint
   status: string
+  paymentStatus: string
+  stripeCheckoutSessionId: string | null
+  checkoutUrl: string | null
   detailsJson: runtime.JsonValue
   createdAt: Date
   updatedAt: Date
@@ -273,6 +294,9 @@ export type ArrivalServiceOrderWhereInput = {
   currency?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
   totalMinor?: Prisma.BigIntFilter<"ArrivalServiceOrder"> | bigint | number
   status?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
+  paymentStatus?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
+  stripeCheckoutSessionId?: Prisma.StringNullableFilter<"ArrivalServiceOrder"> | string | null
+  checkoutUrl?: Prisma.StringNullableFilter<"ArrivalServiceOrder"> | string | null
   detailsJson?: Prisma.JsonFilter<"ArrivalServiceOrder">
   createdAt?: Prisma.DateTimeFilter<"ArrivalServiceOrder"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ArrivalServiceOrder"> | Date | string
@@ -290,6 +314,9 @@ export type ArrivalServiceOrderOrderByWithRelationInput = {
   currency?: Prisma.SortOrder
   totalMinor?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  paymentStatus?: Prisma.SortOrder
+  stripeCheckoutSessionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   detailsJson?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -310,6 +337,9 @@ export type ArrivalServiceOrderWhereUniqueInput = Prisma.AtLeast<{
   currency?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
   totalMinor?: Prisma.BigIntFilter<"ArrivalServiceOrder"> | bigint | number
   status?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
+  paymentStatus?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
+  stripeCheckoutSessionId?: Prisma.StringNullableFilter<"ArrivalServiceOrder"> | string | null
+  checkoutUrl?: Prisma.StringNullableFilter<"ArrivalServiceOrder"> | string | null
   detailsJson?: Prisma.JsonFilter<"ArrivalServiceOrder">
   createdAt?: Prisma.DateTimeFilter<"ArrivalServiceOrder"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ArrivalServiceOrder"> | Date | string
@@ -327,6 +357,9 @@ export type ArrivalServiceOrderOrderByWithAggregationInput = {
   currency?: Prisma.SortOrder
   totalMinor?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  paymentStatus?: Prisma.SortOrder
+  stripeCheckoutSessionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   detailsJson?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -351,6 +384,9 @@ export type ArrivalServiceOrderScalarWhereWithAggregatesInput = {
   currency?: Prisma.StringWithAggregatesFilter<"ArrivalServiceOrder"> | string
   totalMinor?: Prisma.BigIntWithAggregatesFilter<"ArrivalServiceOrder"> | bigint | number
   status?: Prisma.StringWithAggregatesFilter<"ArrivalServiceOrder"> | string
+  paymentStatus?: Prisma.StringWithAggregatesFilter<"ArrivalServiceOrder"> | string
+  stripeCheckoutSessionId?: Prisma.StringNullableWithAggregatesFilter<"ArrivalServiceOrder"> | string | null
+  checkoutUrl?: Prisma.StringNullableWithAggregatesFilter<"ArrivalServiceOrder"> | string | null
   detailsJson?: Prisma.JsonWithAggregatesFilter<"ArrivalServiceOrder">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ArrivalServiceOrder"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ArrivalServiceOrder"> | Date | string
@@ -366,6 +402,9 @@ export type ArrivalServiceOrderCreateInput = {
   currency: string
   totalMinor: bigint | number
   status?: string
+  paymentStatus?: string
+  stripeCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -383,6 +422,9 @@ export type ArrivalServiceOrderUncheckedCreateInput = {
   currency: string
   totalMinor: bigint | number
   status?: string
+  paymentStatus?: string
+  stripeCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -398,6 +440,9 @@ export type ArrivalServiceOrderUpdateInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -415,6 +460,9 @@ export type ArrivalServiceOrderUncheckedUpdateInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -431,6 +479,9 @@ export type ArrivalServiceOrderCreateManyInput = {
   currency: string
   totalMinor: bigint | number
   status?: string
+  paymentStatus?: string
+  stripeCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -446,6 +497,9 @@ export type ArrivalServiceOrderUpdateManyMutationInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -462,6 +516,9 @@ export type ArrivalServiceOrderUncheckedUpdateManyInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -488,6 +545,9 @@ export type ArrivalServiceOrderCountOrderByAggregateInput = {
   currency?: Prisma.SortOrder
   totalMinor?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  paymentStatus?: Prisma.SortOrder
+  stripeCheckoutSessionId?: Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrder
   detailsJson?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -508,6 +568,9 @@ export type ArrivalServiceOrderMaxOrderByAggregateInput = {
   currency?: Prisma.SortOrder
   totalMinor?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  paymentStatus?: Prisma.SortOrder
+  stripeCheckoutSessionId?: Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -523,6 +586,9 @@ export type ArrivalServiceOrderMinOrderByAggregateInput = {
   currency?: Prisma.SortOrder
   totalMinor?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  paymentStatus?: Prisma.SortOrder
+  stripeCheckoutSessionId?: Prisma.SortOrder
+  checkoutUrl?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -583,6 +649,9 @@ export type ArrivalServiceOrderCreateWithoutUserInput = {
   currency: string
   totalMinor: bigint | number
   status?: string
+  paymentStatus?: string
+  stripeCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -598,6 +667,9 @@ export type ArrivalServiceOrderUncheckedCreateWithoutUserInput = {
   currency: string
   totalMinor: bigint | number
   status?: string
+  paymentStatus?: string
+  stripeCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -643,6 +715,9 @@ export type ArrivalServiceOrderScalarWhereInput = {
   currency?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
   totalMinor?: Prisma.BigIntFilter<"ArrivalServiceOrder"> | bigint | number
   status?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
+  paymentStatus?: Prisma.StringFilter<"ArrivalServiceOrder"> | string
+  stripeCheckoutSessionId?: Prisma.StringNullableFilter<"ArrivalServiceOrder"> | string | null
+  checkoutUrl?: Prisma.StringNullableFilter<"ArrivalServiceOrder"> | string | null
   detailsJson?: Prisma.JsonFilter<"ArrivalServiceOrder">
   createdAt?: Prisma.DateTimeFilter<"ArrivalServiceOrder"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ArrivalServiceOrder"> | Date | string
@@ -658,6 +733,9 @@ export type ArrivalServiceOrderCreateManyUserInput = {
   currency: string
   totalMinor: bigint | number
   status?: string
+  paymentStatus?: string
+  stripeCheckoutSessionId?: string | null
+  checkoutUrl?: string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -673,6 +751,9 @@ export type ArrivalServiceOrderUpdateWithoutUserInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -688,6 +769,9 @@ export type ArrivalServiceOrderUncheckedUpdateWithoutUserInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -703,6 +787,9 @@ export type ArrivalServiceOrderUncheckedUpdateManyWithoutUserInput = {
   currency?: Prisma.StringFieldUpdateOperationsInput | string
   totalMinor?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  paymentStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  stripeCheckoutSessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  checkoutUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   detailsJson?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -721,6 +808,9 @@ export type ArrivalServiceOrderSelect<ExtArgs extends runtime.Types.Extensions.I
   currency?: boolean
   totalMinor?: boolean
   status?: boolean
+  paymentStatus?: boolean
+  stripeCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   detailsJson?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -738,6 +828,9 @@ export type ArrivalServiceOrderSelectCreateManyAndReturn<ExtArgs extends runtime
   currency?: boolean
   totalMinor?: boolean
   status?: boolean
+  paymentStatus?: boolean
+  stripeCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   detailsJson?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -755,6 +848,9 @@ export type ArrivalServiceOrderSelectUpdateManyAndReturn<ExtArgs extends runtime
   currency?: boolean
   totalMinor?: boolean
   status?: boolean
+  paymentStatus?: boolean
+  stripeCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   detailsJson?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -772,12 +868,15 @@ export type ArrivalServiceOrderSelectScalar = {
   currency?: boolean
   totalMinor?: boolean
   status?: boolean
+  paymentStatus?: boolean
+  stripeCheckoutSessionId?: boolean
+  checkoutUrl?: boolean
   detailsJson?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ArrivalServiceOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "bookingReference" | "serviceCode" | "market" | "city" | "scheduledDate" | "currency" | "totalMinor" | "status" | "detailsJson" | "createdAt" | "updatedAt", ExtArgs["result"]["arrivalServiceOrder"]>
+export type ArrivalServiceOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "bookingReference" | "serviceCode" | "market" | "city" | "scheduledDate" | "currency" | "totalMinor" | "status" | "paymentStatus" | "stripeCheckoutSessionId" | "checkoutUrl" | "detailsJson" | "createdAt" | "updatedAt", ExtArgs["result"]["arrivalServiceOrder"]>
 export type ArrivalServiceOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }
@@ -804,6 +903,9 @@ export type $ArrivalServiceOrderPayload<ExtArgs extends runtime.Types.Extensions
     currency: string
     totalMinor: bigint
     status: string
+    paymentStatus: string
+    stripeCheckoutSessionId: string | null
+    checkoutUrl: string | null
     detailsJson: runtime.JsonValue
     createdAt: Date
     updatedAt: Date
@@ -1241,6 +1343,9 @@ export interface ArrivalServiceOrderFieldRefs {
   readonly currency: Prisma.FieldRef<"ArrivalServiceOrder", 'String'>
   readonly totalMinor: Prisma.FieldRef<"ArrivalServiceOrder", 'BigInt'>
   readonly status: Prisma.FieldRef<"ArrivalServiceOrder", 'String'>
+  readonly paymentStatus: Prisma.FieldRef<"ArrivalServiceOrder", 'String'>
+  readonly stripeCheckoutSessionId: Prisma.FieldRef<"ArrivalServiceOrder", 'String'>
+  readonly checkoutUrl: Prisma.FieldRef<"ArrivalServiceOrder", 'String'>
   readonly detailsJson: Prisma.FieldRef<"ArrivalServiceOrder", 'Json'>
   readonly createdAt: Prisma.FieldRef<"ArrivalServiceOrder", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ArrivalServiceOrder", 'DateTime'>

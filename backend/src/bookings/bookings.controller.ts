@@ -50,6 +50,29 @@ export class BookingsController {
     return this.bookings.getByReference(principal, publicReference);
   }
 
+  @Get(':publicReference/ticket')
+  @ApiOperation({
+    summary: 'Retrieve electronic ticket / voucher pass for an owned booking.',
+  })
+  getTicket(
+    @CurrentPrincipal() principal: Principal,
+    @Param('publicReference') publicReference: string,
+  ) {
+    return this.bookings.getTicket(principal, publicReference);
+  }
+
+  @Post(':publicReference/sync-payment')
+  @ApiOperation({
+    summary:
+      'Synchronize Stripe Visa Checkout authorization and advance supplier ticketing.',
+  })
+  syncPayment(
+    @CurrentPrincipal() principal: Principal,
+    @Param('publicReference') publicReference: string,
+  ) {
+    return this.bookings.syncPayment(principal, publicReference);
+  }
+
   @Post(':publicReference/cancel')
   @ApiOperation({ summary: 'Request booking cancellation and refund/void.' })
   cancel(

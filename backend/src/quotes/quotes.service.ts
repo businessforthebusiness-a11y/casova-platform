@@ -18,6 +18,7 @@ import {
   LODGING_SUPPLIERS,
   type LodgingSupplierPort,
 } from '../integrations/lodging-supplier.port.js';
+import { calculateAllInTotalMinor } from '../pricing/price-calculator.js';
 import { assertQuoteMoney } from '../pricing/quote-invariants.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateQuoteDto } from './create-quote.dto.js';
@@ -113,17 +114,19 @@ export class QuotesService {
       }
 
       const selectedExtrasMinor = BigInt(dto.selectedExtrasMinor ?? 0);
-      const feeBps = BigInt(this.config.get('PLATFORM_FEE_BPS', { infer: true }));
-      const minFee = BigInt(
-        this.config.get('PLATFORM_MIN_FEE_MINOR', { infer: true }),
+      const maxFee = this.config.get('PLATFORM_MAX_FEE_MINOR', { infer: true });
+      const { platformFeeMinor, totalMinor } = calculateAllInTotalMinor(
+        supplierBaseMinor,
+        mandatoryFeesMinor,
+        selectedExtrasMinor,
+        {
+          feeBps: BigInt(this.config.get('PLATFORM_FEE_BPS', { infer: true })),
+          minFeeMinor: BigInt(
+            this.config.get('PLATFORM_MIN_FEE_MINOR', { infer: true }),
+          ),
+          maxFeeMinor: maxFee !== undefined ? BigInt(maxFee) : undefined,
+        },
       );
-      const rawFee = ((supplierBaseMinor + mandatoryFeesMinor) * feeBps) / 10_000n;
-      const platformFeeMinor = feeBps === 0n ? 0n : rawFee > minFee ? rawFee : minFee;
-      const totalMinor =
-        supplierBaseMinor +
-        mandatoryFeesMinor +
-        selectedExtrasMinor +
-        platformFeeMinor;
 
       assertQuoteMoney({
         supplierBaseMinor,
@@ -170,10 +173,9 @@ export class QuotesService {
         supplier: quote.supplier,
         supplierOfferId: quote.supplierOfferId,
         currency: quote.currency,
-        supplierBaseMinor: quote.supplierBaseMinor.toString(),
+        baseAmountMinor: (quote.supplierBaseMinor + quote.platformFeeMinor).toString(),
         mandatoryFeesMinor: quote.mandatoryFeesMinor.toString(),
         selectedExtrasMinor: quote.selectedExtrasMinor.toString(),
-        platformFeeMinor: quote.platformFeeMinor.toString(),
         totalMinor: quote.totalMinor.toString(),
         priceChanged,
         priceCheckedAt: quote.priceCheckedAt.toISOString(),
@@ -216,10 +218,9 @@ export class QuotesService {
       productType: quote.productType,
       supplier: quote.supplier,
       currency: quote.currency,
-      supplierBaseMinor: quote.supplierBaseMinor.toString(),
+      baseAmountMinor: (quote.supplierBaseMinor + quote.platformFeeMinor).toString(),
       mandatoryFeesMinor: quote.mandatoryFeesMinor.toString(),
       selectedExtrasMinor: quote.selectedExtrasMinor.toString(),
-      platformFeeMinor: quote.platformFeeMinor.toString(),
       totalMinor: quote.totalMinor.toString(),
       expiresAt: quote.expiresAt.toISOString(),
       terms: quote.termsSnapshot,

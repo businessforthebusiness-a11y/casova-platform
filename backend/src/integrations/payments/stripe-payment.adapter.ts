@@ -8,6 +8,35 @@ import type {
   VerifiedPaymentWebhook,
 } from '../payment-provider.port.js';
 
+export interface StripeCheckoutSessionCommand {
+  bookingReference: string;
+  productTitle: string;
+  amountMinor: bigint;
+  currency: string;
+  idempotencyKey: string;
+  customerEmail?: string | null;
+  manualCapture?: boolean;
+  kind?: 'booking' | 'service';
+}
+
+export interface StripeCheckoutSessionResult {
+  sessionId: string;
+  checkoutUrl: string;
+  paymentIntentId?: string;
+}
+
+export interface StripeSessionVerification {
+  sessionId: string;
+  paymentIntentId?: string;
+  paymentStatus:
+    | 'AUTHORIZED'
+    | 'CAPTURED'
+    | 'REQUIRES_ACTION'
+    | 'VOIDED'
+    | 'FAILED'
+    | 'UNKNOWN';
+}
+
 @Injectable()
 export class StripePaymentAdapter implements PaymentProviderPort {
   readonly id = 'stripe';
@@ -26,6 +55,124 @@ export class StripePaymentAdapter implements PaymentProviderPort {
     const secret = this.config.get('STRIPE_SECRET_KEY', { infer: true });
     if (!secret) throw new Error('STRIPE_SECRET_KEY is not configured.');
     return `Bearer ${secret}`;
+  }
+
+  async createCheckoutSession(
+    command: StripeCheckoutSessionCommand,
+    signal: AbortSignal,
+  ): Promise<StripeCheckoutSessionResult> {
+    const returnBase = this.config
+      .get('BOOKING_RETURN_BASE_URL', { infer: true })
+      .replace(/\/$/, '');
+    const successUrl = `${returnBase}/booking-success.html?ref=${encodeURIComponent(command.bookingReference)}&kind=${command.kind ?? 'booking'}&session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${returnBase}/booking-cancelled.html?ref=${encodeURIComponent(command.bookingReference)}`;
+
+    const params = new URLSearchParams({
+      mode: 'payment',
+      'payment_method_types[0]': 'card',
+      client_reference_id: command.bookingReference,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      'line_items[0][quantity]': '1',
+      'line_items[0][price_data][currency]': command.currency.toLowerCase(),
+      'line_items[0][price_data][unit_amount]': command.amountMinor.toString(),
+      'line_items[0][price_data][product_data][name]': command.productTitle,
+      'metadata[booking_reference]': command.bookingReference,
+      'payment_intent_data[capture_method]':
+        command.manualCapture === false ? 'automatic' : 'manual',
+      'payment_intent_data[metadata][booking_reference]':
+        command.bookingReference,
+    });
+    if (command.customerEmail) {
+      params.set('customer_email', command.customerEmail);
+    }
+
+    const res = await fetch(`${this.baseUrl}/checkout/sessions`, {
+      method: 'POST',
+      headers: {
+        Authorization: this.authHeader(),
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Idempotency-Key': command.idempotencyKey,
+      },
+      body: params.toString(),
+      signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      this.logger.warn(
+        `Stripe checkout session HTTP ${res.status}: ${errText.slice(0, 180)}`,
+      );
+      throw new Error(`STRIPE_CHECKOUT_HTTP_${res.status}`);
+    }
+
+    const json = (await res.json()) as {
+      id: string;
+      url?: string;
+      payment_intent?: string;
+    };
+    if (!json.url) {
+      throw new Error('STRIPE_CHECKOUT_URL_MISSING');
+    }
+
+    return {
+      sessionId: json.id,
+      checkoutUrl: json.url,
+      paymentIntentId: json.payment_intent ?? undefined,
+    };
+  }
+
+  async retrieveCheckoutSession(
+    sessionId: string,
+    signal: AbortSignal,
+  ): Promise<StripeSessionVerification> {
+    const res = await fetch(
+      `${this.baseUrl}/checkout/sessions/${encodeURIComponent(sessionId)}?expand[]=payment_intent`,
+      {
+        method: 'GET',
+        headers: { Authorization: this.authHeader() },
+        signal,
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`STRIPE_SESSION_RETRIEVE_HTTP_${res.status}`);
+    }
+
+    const json = (await res.json()) as {
+      id: string;
+      status?: string;
+      payment_status?: string;
+      payment_intent?:
+        | string
+        | { id?: string; status?: string };
+    };
+    const piObj =
+      typeof json.payment_intent === 'object' && json.payment_intent !== null
+        ? json.payment_intent
+        : undefined;
+    const piId =
+      typeof json.payment_intent === 'string'
+        ? json.payment_intent
+        : piObj?.id;
+    const piStatus = piObj?.status;
+
+    let paymentStatus: StripeSessionVerification['paymentStatus'] =
+      'REQUIRES_ACTION';
+    if (piStatus === 'requires_capture') {
+      paymentStatus = 'AUTHORIZED';
+    } else if (piStatus === 'succeeded' || json.payment_status === 'paid') {
+      paymentStatus = 'CAPTURED';
+    } else if (piStatus === 'canceled' || json.status === 'expired') {
+      paymentStatus = 'VOIDED';
+    } else if (piStatus === 'requires_payment_method') {
+      paymentStatus = 'REQUIRES_ACTION';
+    }
+
+    return {
+      sessionId: json.id,
+      paymentIntentId: piId,
+      paymentStatus,
+    };
   }
 
   async authorize(
@@ -152,7 +299,7 @@ export class StripePaymentAdapter implements PaymentProviderPort {
   verifyWebhook(
     rawBody: Uint8Array,
     headers: Readonly<Record<string, string | undefined>>,
-  ): Promise<VerifiedPaymentWebhook> {
+  ): Promise<VerifiedPaymentWebhook & { sessionId?: string }> {
     const secret = this.config.get('STRIPE_WEBHOOK_SECRET', { infer: true });
     if (!secret) {
       return Promise.reject(new Error('STRIPE_WEBHOOK_SECRET_NOT_CONFIGURED'));
@@ -190,13 +337,26 @@ export class StripePaymentAdapter implements PaymentProviderPort {
     const event = JSON.parse(payloadString) as {
       id: string;
       type: string;
-      data?: { object?: { id?: string; payment_intent?: string } };
+      data?: {
+        object?: {
+          id?: string;
+          payment_intent?: string;
+          payment_status?: string;
+        };
+      };
     };
     const obj = event.data?.object;
+    const isCheckoutSession = event.type.startsWith('checkout.session.');
+    const sessionId = isCheckoutSession ? obj?.id : undefined;
     const providerPaymentId = obj?.payment_intent ?? obj?.id ?? 'unknown';
 
     let paymentStatus: VerifiedPaymentWebhook['paymentStatus'] = 'UNKNOWN';
-    if (event.type === 'payment_intent.amount_capturable_updated') {
+    if (event.type === 'checkout.session.completed') {
+      paymentStatus =
+        obj?.payment_status === 'paid' ? 'CAPTURED' : 'AUTHORIZED';
+    } else if (event.type === 'checkout.session.expired') {
+      paymentStatus = 'VOIDED';
+    } else if (event.type === 'payment_intent.amount_capturable_updated') {
       paymentStatus = 'AUTHORIZED';
     } else if (event.type === 'payment_intent.succeeded') {
       paymentStatus = 'CAPTURED';
@@ -211,6 +371,7 @@ export class StripePaymentAdapter implements PaymentProviderPort {
     return Promise.resolve({
       providerEventId: event.id,
       providerPaymentId,
+      sessionId,
       paymentStatus,
     });
   }

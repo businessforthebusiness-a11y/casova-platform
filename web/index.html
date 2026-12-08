@@ -350,7 +350,7 @@
               <strong>${o.propertyName}</strong>
               <div style="font-size:13px; color:var(--muted); margin-top:4px;">${o.area || ''} · ${o.supplier}</div>
             </div>
-            <div class="offer-price">${formatMoney(o.totalAmountMinor, o.currency)}</div>
+            <div class="offer-price">${formatMoney(o.totalAmountMinor, o.currency)}${o.savingsPercentVsMedian ? ` <span style="font-size:12px;color:#34D399;">(-${o.savingsPercentVsMedian}%)</span>` : ''}</div>
           </div>
           <div style="font-size:13px; color:var(--muted); margin-top:8px;">
             ${o.monthlyRentMinor ? `Monthly: ${formatMoney(o.monthlyRentMinor, o.currency)} · ` : ''}

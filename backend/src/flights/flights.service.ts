@@ -4,8 +4,10 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { SUPPORTED_CITIES } from '../catalog/market-catalog.js';
+import type { BackendEnvironment } from '../config/environment.js';
 import { FlightSearchDto } from './flight-search.dto.js';
 import {
   FLIGHT_SUPPLIERS,
@@ -20,6 +22,12 @@ import {
   SupplierSearchUnavailableError,
   type RankedOffer,
 } from '../integrations/provider-search.js';
+import {
+  calculateAllInTotalMinor,
+  computeMarketDealMetrics,
+  type DealMetric,
+  type PlatformFeeRule,
+} from '../pricing/price-calculator.js';
 
 @Injectable()
 export class FlightsService {
@@ -27,7 +35,19 @@ export class FlightsService {
     @Inject(FLIGHT_SUPPLIERS)
     private readonly suppliers: readonly FlightSupplierPort[],
     private readonly catalog: CatalogService,
+    private readonly config: ConfigService<BackendEnvironment, true>,
   ) {}
+
+  private feeRule(): PlatformFeeRule {
+    const maxRaw = this.config.get('PLATFORM_MAX_FEE_MINOR', { infer: true });
+    return {
+      feeBps: BigInt(this.config.get('PLATFORM_FEE_BPS', { infer: true })),
+      minFeeMinor: BigInt(
+        this.config.get('PLATFORM_MIN_FEE_MINOR', { infer: true }),
+      ),
+      maxFeeMinor: maxRaw !== undefined ? BigInt(maxRaw) : undefined,
+    };
+  }
 
   async search(query: FlightSearchDto) {
     if (query.origin === query.destination) {
@@ -85,7 +105,17 @@ export class FlightsService {
         getCurrency: (offer) => offer.price.currency,
         getIdentity: (offer) => `${offer.supplier}:${offer.supplierOfferId}`,
         isCurrentlyValid: isFlightOfferValid,
+        isPriced: (offer) =>
+          (offer.price.amountMinor + offer.mandatoryFees.amountMinor) > 0n &&
+          offer.bookingMode !== 'EXTERNAL_REFERRAL',
         normalizeCurrency: async (offer, targetCurrency) => {
+          if (offer.bookingMode === 'EXTERNAL_REFERRAL') {
+            return {
+              ...offer,
+              price: { amountMinor: 0n, currency: targetCurrency },
+              mandatoryFees: { amountMinor: 0n, currency: targetCurrency },
+            };
+          }
           const total = offer.price.amountMinor + offer.mandatoryFees.amountMinor;
           const convertedBase = await this.catalog.convertMinor(
             offer.price.amountMinor,
@@ -115,23 +145,44 @@ export class FlightsService {
         },
       });
 
-      const filteredOffers = batch.offers.filter((offer) => {
-        if (
-          query.maxStops !== undefined &&
-          offer.stops !== undefined &&
-          offer.stops > query.maxStops
-        ) {
-          return false;
-        }
-        if (query.baggageRequired && offer.baggageIncluded !== true) {
-          return false;
-        }
-        return true;
-      });
+      const rule = this.feeRule();
+      const filteredOffers = batch.offers
+        .filter((offer) => {
+          if (
+            query.maxStops !== undefined &&
+            offer.stops !== undefined &&
+            offer.stops > query.maxStops
+          ) {
+            return false;
+          }
+          if (query.baggageRequired && offer.baggageIncluded !== true) {
+            return false;
+          }
+          return true;
+        })
+        .map((offer) => {
+          if ((offer.bookingMode ?? 'DIRECT_IN_APP') !== 'DIRECT_IN_APP') {
+            return offer;
+          }
+          const allIn = calculateAllInTotalMinor(
+            offer.price.amountMinor,
+            offer.mandatoryFees.amountMinor,
+            0n,
+            rule,
+          );
+          return {
+            ...offer,
+            price: {
+              amountMinor: allIn.presentedBaseMinor,
+              currency: offer.price.currency,
+            },
+          };
+        });
 
       const ranked = filteredOffers.map(toRankedOffer);
       const rankings = rankOffers(ranked);
       const scores = bestValueScores(ranked);
+      const dealMetrics = computeMarketDealMetrics(ranked);
 
       return {
         searchedAt: batch.searchedAt,
@@ -139,7 +190,7 @@ export class FlightsService {
         partial: batch.partial,
         nearbyAirports: nearbyAirportsFor(query.destination),
         comparison: {
-          method: 'final_supplier_total_ecb_fx_normalized',
+          method: 'all_in_fare_ecb_fx_normalized',
           bestValueWeights: rankings.bestValueWeights,
         },
         rankings: {
@@ -151,7 +202,14 @@ export class FlightsService {
         },
         providers: batch.providers,
         offers: filteredOffers.map((offer) =>
-          toFlightOfferResponse(offer, scores.get(offerId(offer)) ?? 0),
+          toFlightOfferResponse(
+            offer,
+            scores.get(offerId(offer)) ?? 0,
+            dealMetrics.get(offerId(offer)),
+          ),
+        ),
+        directoryOffers: batch.directoryOffers.map((offer) =>
+          toFlightOfferResponse(offer, 0),
         ),
       };
     } catch (error) {
@@ -162,7 +220,7 @@ export class FlightsService {
             ? 'FLIGHT_SUPPLIERS_NOT_CONFIGURED'
             : 'FLIGHT_SUPPLIERS_UNAVAILABLE',
           message: notConfigured
-            ? 'Live flight API keys (Duffel, Kiwi Tequila, Travelpayouts, or SerpApi) are not configured on this server yet.'
+            ? 'Live flight API keys (Duffel, Amadeus, Kiwi Tequila, Travelpayouts, or SerpApi) are not configured on this server yet.'
             : 'Every configured flight source failed for this search.',
           providers: error.providers,
           nearbyAirports: nearbyAirportsFor(query.destination),
@@ -209,14 +267,19 @@ function toRankedOffer(offer: NormalizedFlightOffer): RankedOffer {
 function toFlightOfferResponse(
   offer: NormalizedFlightOffer,
   valueScore: number,
+  dealMetric?: DealMetric,
 ) {
   const totalMinor = offer.price.amountMinor + offer.mandatoryFees.amountMinor;
+  const pricingAvailable =
+    (offer.displaySnapshot?.pricingAvailable as boolean | undefined) ??
+    totalMinor > 0n;
   return {
     id: offerId(offer),
     supplier: offer.supplier,
     supplierOfferId: offer.supplierOfferId,
     sourceKind: offer.sourceKind ?? 'LIVE_API',
     bookingMode: offer.bookingMode ?? 'DIRECT_IN_APP',
+    pricingAvailable,
     externalUrl: offer.externalUrl ?? null,
     checkedAt: offer.checkedAt,
     expiresAt: offer.expiresAt,
@@ -235,6 +298,8 @@ function toFlightOfferResponse(
     baggageSummary: offer.baggageSummary,
     cancellable: offer.cancellable ?? null,
     valueScore,
+    dealLabel: dealMetric?.dealLabel ?? null,
+    savingsPercentVsMedian: dealMetric?.savingsPercentVsMedian ?? null,
     terms: offer.termsSnapshot,
     display: offer.displaySnapshot,
   };

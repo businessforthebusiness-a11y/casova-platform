@@ -167,12 +167,32 @@ export class DirectPartnerLodgingSupplier implements LodgingSupplierPort {
     };
   }
 
-  createBooking(command: LodgingBookingCommand): Promise<LodgingBookingResult> {
-    return Promise.resolve({
-      supplierReference: `PRT-${command.immutableClientReference.slice(0, 12)}`,
+  async createBooking(
+    command: LodgingBookingCommand,
+  ): Promise<LodgingBookingResult> {
+    const listing = await this.prisma.partnerListing
+      .findUnique({ where: { id: command.supplierOfferId } })
+      .catch(() => null);
+    if (!listing || !listing.active) {
+      return {
+        supplierReference: command.immutableClientReference,
+        status: 'REJECTED',
+        documentIds: [],
+      };
+    }
+    const ref = `PRT-${command.immutableClientReference.slice(0, 12)}`;
+    if (listing.instantBook) {
+      return {
+        supplierReference: ref,
+        status: 'CONFIRMED',
+        documentIds: [`VCH-${ref}`],
+      };
+    }
+    return {
+      supplierReference: ref,
       status: 'PROCESSING',
       documentIds: [],
-    });
+    };
   }
 
   getBookingByClientReference(): Promise<LodgingBookingResult | null> {

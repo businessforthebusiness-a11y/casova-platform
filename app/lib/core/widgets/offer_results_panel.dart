@@ -198,7 +198,9 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
                       MaterialPageRoute<void>(
                         builder: (_) => OfferDetailScreen(
                           offer: offer,
-                          kind: OfferDetailKind.stay,
+                          kind: widget.kind == OfferSearchKind.flight
+                              ? OfferDetailKind.flight
+                              : OfferDetailKind.stay,
                           currency: _string(body['currency']),
                           api: widget.api!,
                           nights: body['nights'] as int?,
@@ -268,11 +270,9 @@ class _OfferCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      _string(
-                        offer[kind == OfferSearchKind.flight
-                            ? 'supplier'
-                            : 'propertyName'],
-                      ),
+                      kind == OfferSearchKind.flight
+                          ? _flightCardTitle(offer)
+                          : _string(offer['propertyName']),
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
@@ -295,6 +295,42 @@ class _OfferCard extends StatelessWidget {
                     '${strings.text('source_label')}: $source',
                     style: theme.textTheme.bodySmall,
                   ),
+                  if (offer['savingsPercentVsMedian'] is num)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.paleEmerald,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '-${offer['savingsPercentVsMedian']}% vs avg',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.emerald,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  else if (offer['dealLabel'] == 'PREMIUM_TIER')
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.paleAmber,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Premium tier',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   if (offer['monthlyRentMinor'] != null)
                     Text(
                       '· ${_money(offer['monthlyRentMinor'], currency)}/mo',
@@ -421,6 +457,15 @@ Map<String, dynamic> _map(Object? value) =>
     value is Map ? Map<String, dynamic>.from(value) : const {};
 
 String _string(Object? value) => value is String ? value : '';
+
+String _flightCardTitle(Map<String, dynamic> offer) {
+  final display = offer['display'];
+  if (display is Map && display['airline'] is String) {
+    final airline = (display['airline'] as String).trim();
+    if (airline.isNotEmpty) return airline;
+  }
+  return _string(offer['supplier']);
+}
 
 String _humanize(String value) => value
     .toLowerCase()

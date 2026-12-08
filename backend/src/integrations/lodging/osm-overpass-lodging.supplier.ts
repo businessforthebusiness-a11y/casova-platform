@@ -59,33 +59,43 @@ export class OsmOverpassLodgingSupplier implements LodgingSupplierPort {
       return this.enrichUniversityDistance(cached.offers, command);
     }
 
-    const term =
+    const queries =
       command.stayType === 'SHORT_STAY'
-        ? `hotel ${city.nameEn}`
+        ? [`hotel ${city.nameEn}`, `hostel ${city.nameEn}`, `guest house ${city.nameEn}`]
         : command.stayType === 'STUDENT_HOUSING'
-          ? `student residence ${city.nameEn}`
-          : `apartments ${city.nameEn}`;
+          ? [`student residence ${city.nameEn}`, `university hostel ${city.nameEn}`, `foyer etudiant ${city.nameEn}`]
+          : [`apartment ${city.nameEn}`, `studio residence ${city.nameEn}`, `guesthouse ${city.nameEn}`];
 
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(term)}&lat=${city.lat}&lon=${city.lon}&limit=25`;
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'CasovaRelocationPlatform/1.0',
-      },
-      signal,
-    });
+    const settled = await Promise.all(
+      queries.map(async (term) => {
+        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(term)}&lat=${city.lat}&lon=${city.lon}&limit=15`;
+        try {
+          const response = await fetch(url, {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'CasovaRelocationPlatform/1.0',
+            },
+            signal,
+          });
+          if (!response.ok) return [] as PhotonFeature[];
+          const json = (await response.json()) as { features?: PhotonFeature[] };
+          return json.features ?? [];
+        } catch {
+          return [] as PhotonFeature[];
+        }
+      }),
+    );
 
-    if (!response.ok) {
-      this.logger.warn(`OSM Photon HTTP ${response.status}`);
-      throw new Error(`OSM_PHOTON_HTTP_${response.status}`);
+    const mergedFeatures = settled.flat();
+    if (mergedFeatures.length === 0) {
+      this.logger.warn(`OSM Photon returned zero features for ${city.nameEn}`);
     }
 
-    const json = (await response.json()) as { features?: PhotonFeature[] };
     const now = new Date();
     const results: NormalizedStayOffer[] = [];
     const seenIds = new Set<string>();
 
-    for (const f of json.features ?? []) {
+    for (const f of mergedFeatures) {
       const props = f.properties ?? {};
       const name = props.name?.trim();
       if (!name || name.length < 3 || /^hotel$/i.test(name)) continue;

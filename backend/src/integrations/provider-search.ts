@@ -252,7 +252,15 @@ export function rankOffers(
 ): OfferRankings {
   const cheapest = [...offers].sort(comparePriceAscending);
   const highestPriced = [...offers].sort(comparePriceDescending);
-  const premium =
+  const sortedPrices = cheapest.map((o) => o.totalMinor);
+  const p15 =
+    sortedPrices[Math.floor(sortedPrices.length * 0.15)] ?? sortedPrices[0] ?? 0n;
+  const p75 =
+    sortedPrices[Math.min(sortedPrices.length - 1, Math.floor(sortedPrices.length * 0.75))] ??
+    sortedPrices[sortedPrices.length - 1] ??
+    0n;
+
+  const explicitPremium =
     kind === 'flight'
       ? offers
           .filter((offer) =>
@@ -273,6 +281,13 @@ export function rankOffers(
               comparePriceAscending(left, right),
           );
 
+  const premium =
+    explicitPremium.length > 0
+      ? explicitPremium
+      : offers
+          .filter((offer) => offer.totalMinor >= p75)
+          .sort(comparePriceDescending);
+
   const scores = bestValueScores(offers, kind);
   const bestValue = [...offers].sort((left, right) => {
     const difference = (scores.get(right.id) ?? 0) - (scores.get(left.id) ?? 0);
@@ -280,18 +295,10 @@ export function rankOffers(
   });
 
   // "Good deals" (الأسعار الكويسة): fair mid-band price combined with quality/flexibility signals.
-  const sortedPrices = cheapest.map((o) => o.totalMinor);
-  const p20 =
-    sortedPrices[Math.floor(sortedPrices.length * 0.2)] ?? sortedPrices[0] ?? 0n;
-  const p80 =
-    sortedPrices[Math.min(sortedPrices.length - 1, Math.floor(sortedPrices.length * 0.8))] ??
-    sortedPrices[sortedPrices.length - 1] ??
-    0n;
-
   const goodDealCandidates = bestValue.filter((offer) => {
     const inMidPriceBand =
       sortedPrices.length < 4 ||
-      (offer.totalMinor >= p20 && offer.totalMinor <= p80);
+      (offer.totalMinor >= p15 && offer.totalMinor <= p75);
     const hasQualitySignal =
       kind === 'flight'
         ? (offer.stops ?? 1) <= 1 || offer.baggageIncluded === true || offer.cancellable === true
