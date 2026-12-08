@@ -120,8 +120,25 @@ class _FlightSearchScreenState extends State<FlightSearchScreen> {
           .showSnackBar(SnackBar(content: Text(strings.text('dates_required'))));
       return;
     }
-    final originCode = airportCodeForInput(_fromController.text, strings);
-    final destinationCode = airportCodeForInput(_toController.text, strings);
+    var originCode = airportCodeForInput(_fromController.text, strings);
+    var destinationCode = airportCodeForInput(_toController.text, strings);
+    if (originCode == null && widget.api is BackendApiClient) {
+      final res = await (widget.api as BackendApiClient)
+          .searchPlaces(_fromController.text.trim());
+      final first = (res.body['places'] as List?)?.firstOrNull;
+      if (first is Map && first['primaryAirport'] is String) {
+        originCode = first['primaryAirport'] as String;
+      }
+    }
+    if (destinationCode == null && widget.api is BackendApiClient) {
+      final res = await (widget.api as BackendApiClient)
+          .searchPlaces(_toController.text.trim());
+      final first = (res.body['places'] as List?)?.firstOrNull;
+      if (first is Map && first['primaryAirport'] is String) {
+        destinationCode = first['primaryAirport'] as String;
+      }
+    }
+    if (!mounted) return;
     if (originCode == null || destinationCode == null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(strings.text('airport_unknown'))));
@@ -243,20 +260,28 @@ class _FlightSearchScreenState extends State<FlightSearchScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
                     children: [
-                      Wrap(
-                        spacing: 6,
-                        children: ['LHR', 'CDG', 'FCO', 'MXP']
-                            .map(
-                              (code) => ActionChip(
-                                label: Text(code),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () =>
-                                    setState(() => _toController.text = code),
-                              ),
-                            )
-                            .toList(),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: ['CAI', 'SPX', 'DXB', 'RUH', 'JED', 'DOH', 'KWI', 'MCT', 'LHR', 'CDG', 'FCO', 'IST']
+                                .map(
+                                  (code) => Padding(
+                                    padding: const EdgeInsetsDirectional.only(end: 6),
+                                    child: ActionChip(
+                                      label: Text(code),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => setState(
+                                        () => _toController.text = code,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       IconButton.filledTonal(
                         tooltip: strings.text('swap'),
                         onPressed: _swapRoute,

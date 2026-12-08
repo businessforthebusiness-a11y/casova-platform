@@ -98,20 +98,38 @@ class _AccountScreenState extends State<AccountScreen> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (context) => _SelectionSheet(
         title: strings.text('currency'),
-        options: [
-          _SelectionOption(
-            'EUR',
-            strings.text('currency_eur'),
-            Icons.euro_rounded,
-          ),
-          _SelectionOption(
-            'GBP',
-            strings.text('currency_gbp'),
-            Icons.currency_pound_rounded,
-          ),
-        ],
+        options: supportedGlobalCurrencies
+            .map(
+              (code) => _SelectionOption(
+                code,
+                switch (code) {
+                  'EUR' => strings.text('currency_eur'),
+                  'GBP' => strings.text('currency_gbp'),
+                  'USD' => 'US Dollar (USD)',
+                  'EGP' => 'Egyptian Pound (EGP)',
+                  'AED' => 'UAE Dirham (AED)',
+                  'SAR' => 'Saudi Riyal (SAR)',
+                  'QAR' => 'Qatari Riyal (QAR)',
+                  'KWD' => 'Kuwaiti Dinar (KWD)',
+                  'BHD' => 'Bahraini Dinar (BHD)',
+                  'OMR' => 'Omani Rial (OMR)',
+                  'CHF' => 'Swiss Franc (CHF)',
+                  'TRY' => 'Turkish Lira (TRY)',
+                  'CAD' => 'Canadian Dollar (CAD)',
+                  'JPY' => 'Japanese Yen (JPY)',
+                  _ => code,
+                },
+                code == 'EUR'
+                    ? Icons.euro_rounded
+                    : code == 'GBP'
+                        ? Icons.currency_pound_rounded
+                        : Icons.attach_money_rounded,
+              ),
+            )
+            .toList(growable: false),
         selected: widget.currencyCode,
         onSelected: (value) {
           widget.onChangeCurrency(value as String);
@@ -925,9 +943,11 @@ class _AccountScreenState extends State<AccountScreen> {
           _SettingsRow(
             icon: Icons.payments_outlined,
             title: strings.text('currency'),
-            value: strings.text(
-              widget.currencyCode == 'GBP' ? 'currency_gbp' : 'currency_eur',
-            ),
+            value: switch (widget.currencyCode) {
+              'GBP' => strings.text('currency_gbp'),
+              'EUR' => strings.text('currency_eur'),
+              _ => widget.currencyCode,
+            },
             onTap: () => _chooseCurrency(strings),
           ),
           const SizedBox(height: 8),

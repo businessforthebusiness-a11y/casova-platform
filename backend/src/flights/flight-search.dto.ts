@@ -12,9 +12,9 @@ import {
 } from 'class-validator';
 
 export class FlightSearchDto {
-  @ApiProperty({ enum: ['IT', 'FR', 'GB'], example: 'IT' })
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @ApiProperty({ example: 'IT', description: 'ISO country code or WW for worldwide.' })
+  @Matches(/^[A-Z]{2}$/)
+  market = 'WW';
 
   @ApiProperty({
     example: 'FCO',

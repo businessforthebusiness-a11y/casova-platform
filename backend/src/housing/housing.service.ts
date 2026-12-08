@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
-import { CITY_BY_SLUG } from '../catalog/market-catalog.js';
+import { GLOBAL_CITY_BY_SLUG } from '../catalog/market-catalog.js';
 import { CacheCoalescer } from '../common/cache-coalescer.js';
 import type { BackendEnvironment } from '../config/environment.js';
 import {
@@ -23,6 +23,7 @@ import {
   type RankedOffer,
 } from '../integrations/provider-search.js';
 import {
+  buildDirectoryRankings,
   calculateAllInTotalMinor,
   computeMarketDealMetrics,
   type DealMetric,
@@ -53,13 +54,6 @@ export class HousingService {
   }
 
   async search(query: HousingSearchDto) {
-    const cityInfo = CITY_BY_SLUG[query.city];
-    if (!cityInfo || cityInfo.market !== query.market) {
-      throw new BadRequestException({
-        code: 'CITY_OUTSIDE_MARKET',
-        message: 'The selected city does not belong to the selected market.',
-      });
-    }
     if (query.checkOut <= query.checkIn) {
       throw new BadRequestException({
         code: 'INVALID_STAY_DATES',
@@ -67,9 +61,25 @@ export class HousingService {
       });
     }
 
+    const resolvedCity = await this.catalog.resolveCityLocation(
+      query.city,
+      query.market,
+    );
+    if (!resolvedCity) {
+      throw new BadRequestException({
+        code: 'CITY_NOT_FOUND',
+        message:
+          'Could not locate that city worldwide. Enter a valid city name or destination.',
+      });
+    }
+    const cityCatalogMeta = GLOBAL_CITY_BY_SLUG[resolvedCity.slug];
+    const effectiveMarket =
+      query.market === 'WW' ? resolvedCity.countryCode : query.market;
+    const effectiveCity = cityCatalogMeta ? resolvedCity.slug : resolvedCity.name;
+
     const command: LodgingSearchCommand = {
-      market: query.market,
-      city: query.city,
+      market: effectiveMarket,
+      city: effectiveCity,
       stayType: query.stayType,
       checkIn: query.checkIn,
       checkOut: query.checkOut,
@@ -214,6 +224,7 @@ export class HousingService {
 
       const ranked = pricedOffers.map(toRankedOffer);
       const rankings = rankOffers(ranked, 'stay');
+      const directoryRankings = buildDirectoryRankings(directoryOffers);
       const scores = bestValueScores(ranked, 'stay');
       const dealMetrics = computeMarketDealMetrics(ranked);
       const nights = daysBetween(query.checkIn, query.checkOut);
@@ -224,12 +235,16 @@ export class HousingService {
         nights,
         partial: batch.partial,
         cityMeta: {
-          slug: cityInfo.slug,
-          lat: cityInfo.lat,
-          lon: cityInfo.lon,
-          avgMonthlyBudgetMinEur: cityInfo.avgMonthlyBudgetMinEur,
-          avgMonthlyBudgetMaxEur: cityInfo.avgMonthlyBudgetMaxEur,
-          relocationGuideUrl: cityInfo.relocationGuideUrl,
+          slug: resolvedCity.slug,
+          name: resolvedCity.name,
+          countryCode: resolvedCity.countryCode,
+          currency: resolvedCity.currency,
+          lat: resolvedCity.lat,
+          lon: resolvedCity.lon,
+          avgMonthlyBudgetMinEur: cityCatalogMeta?.avgMonthlyBudgetMinEur ?? null,
+          avgMonthlyBudgetMaxEur: cityCatalogMeta?.avgMonthlyBudgetMaxEur ?? null,
+          relocationGuideUrl:
+            cityCatalogMeta?.relocationGuideUrl ?? resolvedCity.relocationGuideUrl ?? null,
         },
         comparison: {
           method: 'all_in_stay_ecb_fx_normalized',
@@ -242,6 +257,7 @@ export class HousingService {
           premium: rankings.premium,
           highestPriced: rankings.highestPriced,
         },
+        directoryRankings,
         providers: batch.providers,
         offers: pricedOffers.map((offer) =>
           toStayOfferResponse(

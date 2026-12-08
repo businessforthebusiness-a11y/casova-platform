@@ -484,6 +484,15 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
         : '${offer['propertyName'] ?? offer['supplier']}';
     final externalUrl = offer['externalUrl'] as String?;
     final bookingMode = '${offer['bookingMode'] ?? ''}';
+    final display = offer['display'] is Map
+        ? Map<String, dynamic>.from(offer['display'] as Map)
+        : <String, dynamic>{};
+    final portalLinks = (display['portalLinks'] as List?)
+            ?.whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .where((m) => (m['url']?.toString() ?? '').isNotEmpty)
+            .toList() ??
+        const <Map<String, dynamic>>[];
     final amenities =
         (offer['amenities'] as List?)?.whereType<String>().toList() ?? const [];
 
@@ -569,6 +578,10 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
                       'Campus distance',
                       '${offer['distanceToUniversityKm']} km',
                     ),
+                  if (display['summary'] != null)
+                    _RowLine('Summary', '${display['summary']}'),
+                  if (display['categoryLabel'] != null)
+                    _RowLine('Category', '${display['categoryLabel']}'),
                   if (offer['roomDescription'] != null)
                     _RowLine('Details', '${offer['roomDescription']}'),
                   if (offer['baggageSummary'] != null)
@@ -620,7 +633,25 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (externalUrl != null && externalUrl.isNotEmpty) ...[
+            if (portalLinks.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              SectionHeading(title: 'Compare Live Rates & Book on Partner Portals'),
+              const SizedBox(height: 8),
+              ...portalLinks.map(
+                (link) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openExternalUrl('${link['url']}'),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: Text('${link['label'] ?? link['portal']}'),
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (externalUrl != null && externalUrl.isNotEmpty) ...[
               SizedBox(
                 width: double.infinity,
                 height: 50,

@@ -21,6 +21,7 @@ class MarketPickerSheet extends StatelessWidget {
   }) => showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.transparent,
+    isScrollControlled: true,
     builder: (context) =>
         MarketPickerSheet(strings: strings, selectedMarket: selectedMarket),
   );
@@ -28,6 +29,7 @@ class MarketPickerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Container(
+      constraints: const BoxConstraints(maxHeight: 540),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -42,25 +44,33 @@ class MarketPickerSheet extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 10),
-          ...TravelMarket.values.map(
-            (market) => Material(
-              color: AppColors.surface,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.public_rounded,
-                  color: AppColors.teal,
-                ),
-                title: Text(market.label(strings)),
-                subtitle: Text('${market.code} · ${market.defaultCurrency}'),
-                trailing: market.code == selectedMarket
-                    ? const Icon(
-                        Icons.check_circle_rounded,
-                        color: AppColors.teal,
-                      )
-                    : null,
-                onTap: () => Navigator.of(context).pop(market.code),
-              ),
+          Expanded(
+            child: ListView(
+              children: TravelMarket.values
+                  .map(
+                    (market) => Material(
+                      color: AppColors.surface,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.public_rounded,
+                          color: AppColors.teal,
+                        ),
+                        title: Text(market.label(strings)),
+                        subtitle: Text(
+                          '${market.code} · ${market.defaultCurrency}',
+                        ),
+                        trailing: market.code == selectedMarket
+                            ? const Icon(
+                                Icons.check_circle_rounded,
+                                color: AppColors.teal,
+                              )
+                            : null,
+                        onTap: () => Navigator.of(context).pop(market.code),
+                      ),
+                    ),
+                  )
+                  .toList(growable: false),
             ),
           ),
         ],

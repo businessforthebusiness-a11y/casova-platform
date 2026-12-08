@@ -40,6 +40,8 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
     final offers = _maps(body['offers']);
     final directoryOffers = _maps(body['directoryOffers']);
     final rankings = _map(body['rankings']);
+    final directoryRankings = _map(body['directoryRankings']);
+    final routeIntel = _map(body['routeIntelligence']);
     final providers = _maps(body['providers']);
     final rankedIds =
         (rankings[_category] as List?)?.whereType<String>().toList(
@@ -51,6 +53,22 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
         .map((id) => byId[id])
         .whereType<Map<String, dynamic>>()
         .toList(growable: false);
+
+    final dirRankedIds =
+        (directoryRankings[_category] as List?)?.whereType<String>().toList(
+          growable: false,
+        ) ??
+        const <String>[];
+    final dirById = {
+      for (final offer in directoryOffers) _string(offer['id']): offer,
+    };
+    final visibleDirectory = dirRankedIds.isNotEmpty
+        ? dirRankedIds
+              .map((id) => dirById[id])
+              .whereType<Map<String, dynamic>>()
+              .toList(growable: false)
+        : directoryOffers;
+
     final categories = <(String, String)>[
       ('cheapest', strings.text('category_cheapest')),
       ('bestValue', strings.text('category_best_value')),
@@ -58,6 +76,7 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
       ('premium', strings.text('category_premium')),
       ('highestPriced', strings.text('category_highest_price')),
     ];
+    final showTierBar = offers.isNotEmpty || directoryOffers.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,6 +114,31 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
           ),
           const SizedBox(height: 14),
         ],
+        if (widget.kind == OfferSearchKind.flight && routeIntel.isNotEmpty) ...[
+          _RouteIntelligenceBanner(intel: routeIntel),
+          const SizedBox(height: 12),
+        ],
+        if (showTierBar) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: categories
+                  .map((category) {
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: ChoiceChip(
+                        label: Text(category.$2),
+                        selected: _category == category.$1,
+                        onSelected: (_) =>
+                            setState(() => _category = category.$1),
+                      ),
+                    );
+                  })
+                  .toList(growable: false),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         if (offers.isNotEmpty) ...[
           Row(
             children: [
@@ -122,25 +166,6 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
                   showSelectedIcon: false,
                 ),
             ],
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: categories
-                  .map((category) {
-                    return Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: ChoiceChip(
-                        label: Text(category.$2),
-                        selected: _category == category.$1,
-                        onSelected: (_) =>
-                            setState(() => _category = category.$1),
-                      ),
-                    );
-                  })
-                  .toList(growable: false),
-            ),
           ),
           const SizedBox(height: 8),
           if (visible.isEmpty)
@@ -179,14 +204,43 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
         ] else if (directoryOffers.isEmpty)
           _StatusBanner(message: strings.text('no_live_offers')),
         if (directoryOffers.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(
-            '${strings.text('directory_title')} (${directoryOffers.length})',
-            style: Theme.of(context).textTheme.titleMedium,
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${strings.text('directory_title')} (${visibleDirectory.length}/${directoryOffers.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (offers.isEmpty && widget.kind == OfferSearchKind.stay)
+                SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      label: Text(strings.text('list_view')),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text(strings.text('map_view')),
+                    ),
+                  ],
+                  selected: {_showCoordsView},
+                  onSelectionChanged: (val) =>
+                      setState(() => _showCoordsView = val.first),
+                  showSelectedIcon: false,
+                ),
+            ],
           ),
           const SizedBox(height: 8),
-          ...directoryOffers.take(15).map(
-            (offer) => _OfferCard(
+          if (visibleDirectory.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(strings.text('no_offers_in_category')),
+            )
+          else
+            ...visibleDirectory.take(25).map(
+              (offer) => _OfferCard(
               offer: offer,
               kind: widget.kind,
               currency: _string(body['currency']),
@@ -245,6 +299,10 @@ class _OfferCard extends StatelessWidget {
         ? _money(offer['totalAmountMinor'], currency)
         : 'Rate on site';
     final score = offer['valueScore'];
+    final display = _map(offer['display']);
+    final categoryTag = _string(display['categoryLabel']).isNotEmpty
+        ? _string(display['categoryLabel'])
+        : _string(display['badge']);
     final details = kind == OfferSearchKind.flight
         ? _flightDetails(offer, strings)
         : _stayDetails(offer, strings, nights, showCoords);
@@ -295,6 +353,24 @@ class _OfferCard extends StatelessWidget {
                     '${strings.text('source_label')}: $source',
                     style: theme.textTheme.bodySmall,
                   ),
+                  if (categoryTag.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.paleTeal,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        categoryTag,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.teal,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   if (offer['savingsPercentVsMedian'] is num)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -444,6 +520,92 @@ class _StatusBanner extends StatelessWidget {
     ),
     child: Text(message),
   );
+}
+
+class _RouteIntelligenceBanner extends StatelessWidget {
+  const _RouteIntelligenceBanner({required this.intel});
+
+  final Map<String, dynamic> intel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final orig = _string(intel['origin']);
+    final dest = _string(intel['destination']);
+    final origCity = _string(intel['originCity']);
+    final destCity = _string(intel['destinationCity']);
+    final distance = intel['distanceKm'];
+    final mins = intel['estimatedDirectMinutes'];
+    final co2 = intel['co2EstimateKg'];
+    final tip = _string(intel['tip']);
+    final carriers = (intel['recommendedCarriers'] as List?)
+            ?.whereType<String>()
+            .toList() ??
+        const <String>[];
+    final budgetAirports = (intel['budgetAirports'] as List?)
+            ?.whereType<String>()
+            .toList() ??
+        const <String>[];
+
+    final metrics = <String>[
+      if (distance is num) '${distance.toInt()} km',
+      if (mins is num) '~${(mins.toInt() ~/ 60)}h ${(mins.toInt() % 60)}m',
+      if (co2 is num) '~${co2.toInt()} kg CO₂',
+    ].join(' · ');
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.paleTeal,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.flight_takeoff_rounded, size: 18, color: AppColors.teal),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${origCity.isNotEmpty ? origCity : orig} ($orig) → ${destCity.isNotEmpty ? destCity : dest} ($dest)',
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (metrics.isNotEmpty)
+                Text(
+                  metrics,
+                  style: theme.textTheme.labelSmall?.copyWith(color: AppColors.teal),
+                ),
+            ],
+          ),
+          if (carriers.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Carriers: ${carriers.join(', ')}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          if (budgetAirports.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Budget hub options: ${budgetAirports.join(', ')}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.emerald,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (tip.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(tip, style: theme.textTheme.bodySmall),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 List<Map<String, dynamic>> _maps(Object? value) => value is List

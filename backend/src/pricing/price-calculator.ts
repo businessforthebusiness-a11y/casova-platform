@@ -97,3 +97,50 @@ export function computeMarketDealMetrics(
 
   return map;
 }
+
+export interface DirectoryRankings {
+  cheapest: string[];
+  bestValue: string[];
+  goodDeals: string[];
+  premium: string[];
+  highestPriced: string[];
+}
+
+export function buildDirectoryRankings(
+  directoryOffers: readonly {
+    supplier: string;
+    supplierOfferId: string;
+    displaySnapshot?: Record<string, unknown>;
+  }[],
+): DirectoryRankings {
+  const tiers: DirectoryRankings = {
+    cheapest: [],
+    bestValue: [],
+    goodDeals: [],
+    premium: [],
+    highestPriced: [],
+  };
+
+  for (const offer of directoryOffers) {
+    const id = `${offer.supplier}:${offer.supplierOfferId}`;
+    const snap = offer.displaySnapshot;
+    const listedTiers = Array.isArray(snap?.tiers)
+      ? (snap.tiers as unknown[]).filter(
+          (item): item is keyof DirectoryRankings =>
+            typeof item === 'string' && item in tiers,
+        )
+      : [];
+    const hint = snap?.tierHint;
+    if (listedTiers.length > 0) {
+      for (const tier of listedTiers) {
+        if (!tiers[tier].includes(id)) tiers[tier].push(id);
+      }
+    } else if (typeof hint === 'string' && hint in tiers) {
+      tiers[hint as keyof DirectoryRankings].push(id);
+    } else {
+      tiers.bestValue.push(id);
+    }
+  }
+
+  return tiers;
+}

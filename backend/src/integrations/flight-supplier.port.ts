@@ -10,7 +10,7 @@ export type OfferSourceKind =
   | 'PARTNER_DIRECT';
 
 export interface FlightSearchCommand {
-  market: 'IT' | 'FR' | 'GB';
+  market: string;
   origin: string;
   destination: string;
   departureDate: string;

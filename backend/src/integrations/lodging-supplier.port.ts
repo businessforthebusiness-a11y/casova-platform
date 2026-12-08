@@ -11,7 +11,7 @@ export type StayBookingMode =
   | 'DIRECTORY_INFO';
 
 export interface LodgingSearchCommand {
-  market: 'IT' | 'FR' | 'GB';
+  market: string;
   city: string;
   stayType: 'SHORT_STAY' | 'STUDENT_HOUSING' | 'LONG_TERM';
   checkIn: string;

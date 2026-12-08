@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { BackendEnvironment } from '../../config/environment.js';
-import { CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
+import { GLOBAL_CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
 import type {
   LodgingBookingCommand,
   LodgingBookingResult,
@@ -50,7 +50,7 @@ export class OpenDataHubItalyLodgingSupplier implements LodgingSupplierPort {
     signal: AbortSignal,
   ): Promise<NormalizedStayOffer[]> {
     if (!this.isEnabled() || command.market !== 'IT') return [];
-    const city = CITY_BY_SLUG[command.city];
+    const city = GLOBAL_CITY_BY_SLUG[command.city.trim().toLowerCase()];
     if (!city) return [];
 
     // OpenDataHub covers South Tyrol / Northern Italy (e.g. Bolzano).

@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CatalogService } from '../../catalog/catalog.service.js';
 import type { BackendEnvironment } from '../../config/environment.js';
-import { CITY_BY_SLUG } from '../../catalog/market-catalog.js';
+import { GLOBAL_CITY_BY_SLUG } from '../../catalog/market-catalog.js';
 import type {
   LodgingBookingCommand,
   LodgingBookingResult,
@@ -50,6 +51,7 @@ export class LiteApiLodgingSupplier implements LodgingSupplierPort {
 
   constructor(
     private readonly config: ConfigService<BackendEnvironment, true>,
+    @Optional() private readonly catalog?: CatalogService,
   ) {}
 
   isEnabled(): boolean {
@@ -72,20 +74,28 @@ export class LiteApiLodgingSupplier implements LodgingSupplierPort {
   ): Promise<NormalizedStayOffer[]> {
     if (!this.isEnabled()) return [];
     if (command.stayType === 'LONG_TERM') return [];
-    const city = CITY_BY_SLUG[command.city];
-    if (!city) return [];
+    const resolved = this.catalog
+      ? await this.catalog.resolveCityLocation(command.city, command.market)
+      : null;
+    const fallback = GLOBAL_CITY_BY_SLUG[command.city.trim().toLowerCase()];
+    const cityName = resolved?.name ?? fallback?.nameEn ?? command.city.trim();
+    const countryCode =
+      resolved?.countryCode ??
+      fallback?.market ??
+      (command.market !== 'WW' ? command.market : 'IT');
+    if (!cityName) return [];
 
     const response = await fetch(`${this.baseUrl}/hotels/rates`, {
       method: 'POST',
       headers: this.headers(),
       signal,
       body: JSON.stringify({
-        countryCode: command.market,
-        cityName: city.nameEn,
+        countryCode,
+        cityName,
         checkin: command.checkIn,
         checkout: command.checkOut,
         currency: command.currency,
-        guestNationality: command.market,
+        guestNationality: countryCode,
         occupancies: [{ adults: command.guests }],
         limit: 25,
       }),
@@ -134,7 +144,7 @@ export class LiteApiLodgingSupplier implements LodgingSupplierPort {
         mandatoryFeesMinor: taxMinor,
         propertyName: meta?.name ?? `Hotel ${item.hotelId}`,
         propertyType: 'HOTEL',
-        area: meta?.city ?? city.nameEn,
+        area: meta?.city ?? cityName,
         address: meta?.address,
         lat: meta?.latitude,
         lon: meta?.longitude,

@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { CatalogService } from '../../catalog/catalog.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
+import { GLOBAL_CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
 import type {
   LodgingBookingCommand,
   LodgingBookingResult,
@@ -15,7 +16,10 @@ export class DirectPartnerLodgingSupplier implements LodgingSupplierPort {
   readonly id = 'casova_verified_partners';
   private readonly logger = new Logger(DirectPartnerLodgingSupplier.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly catalog?: CatalogService,
+  ) {}
 
   isEnabled(): boolean {
     return this.prisma.isConfigured();
@@ -25,14 +29,20 @@ export class DirectPartnerLodgingSupplier implements LodgingSupplierPort {
     command: LodgingSearchCommand,
   ): Promise<NormalizedStayOffer[]> {
     if (!this.isEnabled()) return [];
-    const city = CITY_BY_SLUG[command.city];
-    if (!city) return [];
+    const resolved = this.catalog
+      ? await this.catalog.resolveCityLocation(command.city, command.market)
+      : null;
+    const city = resolved ?? GLOBAL_CITY_BY_SLUG[command.city.trim().toLowerCase()];
 
     try {
+      const normalizedCity = command.city.trim();
+      const cityCandidates = [
+        ...new Set([normalizedCity, city?.slug].filter((v): v is string => Boolean(v))),
+      ];
       const listings = await this.prisma.partnerListing.findMany({
         where: {
-          market: command.market,
-          city: command.city,
+          ...(command.market !== 'WW' ? { market: command.market } : {}),
+          city: { in: cityCandidates, mode: 'insensitive' },
           stayType: command.stayType,
           active: true,
         },
@@ -67,7 +77,7 @@ export class DirectPartnerLodgingSupplier implements LodgingSupplierPort {
             : baseMinor + listing.mandatoryFeesMinor;
 
         const distCenter =
-          listing.lat !== null && listing.lon !== null
+          city && listing.lat !== null && listing.lon !== null
             ? haversineKm(listing.lat, listing.lon, city.lat, city.lon)
             : undefined;
         const distUni =
@@ -102,7 +112,9 @@ export class DirectPartnerLodgingSupplier implements LodgingSupplierPort {
           upfrontMoveInMinor,
           propertyName: listing.title,
           propertyType: listing.propertyType,
-          area: listing.area ?? city.nameEn,
+          area:
+            listing.area ??
+            (city ? ('name' in city ? city.name : city.nameEn) : command.city),
           address: listing.address ?? undefined,
           lat: listing.lat ?? undefined,
           lon: listing.lon ?? undefined,

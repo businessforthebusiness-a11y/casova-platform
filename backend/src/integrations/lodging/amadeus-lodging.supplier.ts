@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { CatalogService } from '../../catalog/catalog.service.js';
+import { GLOBAL_CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
 import { AmadeusAuthClient } from '../amadeus-auth.js';
 import type {
   LodgingBookingCommand,
@@ -37,7 +38,10 @@ export class AmadeusLodgingSupplier implements LodgingSupplierPort {
   readonly id = 'amadeus_hotels';
   private readonly logger = new Logger(AmadeusLodgingSupplier.name);
 
-  constructor(private readonly amadeus: AmadeusAuthClient) {}
+  constructor(
+    private readonly amadeus: AmadeusAuthClient,
+    @Optional() private readonly catalog?: CatalogService,
+  ) {}
 
   isEnabled(): boolean {
     return this.amadeus.isEnabled();
@@ -48,7 +52,9 @@ export class AmadeusLodgingSupplier implements LodgingSupplierPort {
     signal: AbortSignal,
   ): Promise<NormalizedStayOffer[]> {
     if (!this.isEnabled()) return [];
-    const city = CITY_BY_SLUG[command.city];
+    const city =
+      (await this.catalog?.resolveCityLocation(command.city, command.market)) ??
+      GLOBAL_CITY_BY_SLUG[command.city.trim().toLowerCase()];
     if (!city) return [];
 
     const token = await this.amadeus.getAccessToken(signal);
@@ -134,7 +140,7 @@ export class AmadeusLodgingSupplier implements LodgingSupplierPort {
         guests: 1,
         currency: offer.price?.currency ?? 'EUR',
       },
-      CITY_BY_SLUG.rome,
+      GLOBAL_CITY_BY_SLUG.rome,
       new Date(),
     );
   }
@@ -213,7 +219,7 @@ export class AmadeusLodgingSupplier implements LodgingSupplierPort {
     item: AmadeusHotelOfferEnvelope,
     offer: NonNullable<AmadeusHotelOfferEnvelope['offers']>[number],
     command: LodgingSearchCommand,
-    city: { nameEn: string; lat: number; lon: number },
+    city: { name?: string; nameEn?: string; lat: number; lon: number },
     now: Date,
   ): NormalizedStayOffer {
     const currency = (offer.price?.currency ?? command.currency).toUpperCase();
@@ -238,7 +244,7 @@ export class AmadeusLodgingSupplier implements LodgingSupplierPort {
       mandatoryFeesMinor: feeMinor,
       propertyName: item.hotel?.name ?? 'Hotel',
       propertyType: 'HOTEL',
-      area: item.hotel?.cityCode ?? city.nameEn,
+      area: item.hotel?.cityCode ?? city.name ?? city.nameEn ?? command.city,
       lat,
       lon,
       distanceToCenterKm:

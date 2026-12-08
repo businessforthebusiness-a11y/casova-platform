@@ -139,63 +139,121 @@
         <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
           <path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/>
         </svg>
-        <span>24 cities across Italy, France and the United Kingdom</span>
+        <span>Worldwide flights, hotels, hostels &amp; residences across every country</span>
       </div>
-      <h1 class="heading-1">Move across Europe with full price clarity</h1>
+      <h1 class="heading-1">Book global flights &amp; stays with full price clarity</h1>
       <p class="hero-sub">
-        Compare real student residences, hotels and multi source flights in Italy, France and the UK with upfront deposits, baggage and ECB exchange rates shown before you commit.
+        Compare real hostels, residences, boutique &amp; 5-star hotels and multi-hub flight corridors worldwide — from Cairo and Dubai to Europe, America and Tokyo — across 5 honest tiers and live global FX.
       </p>
       <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
-        <a href="#search-portal" class="btn btn-primary">Explore live housing &amp; rates</a>
+        <a href="#search-portal" class="btn btn-primary">Search stays &amp; flights worldwide</a>
         <a href="/app/" class="btn btn-ghost">Launch Casova Web App</a>
       </div>
 
       <div id="search-portal" class="search-shell">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
           <div>
-            <span class="caption-3">Live Multi Source Portal</span>
-            <h2 class="heading-5" style="margin-top:4px;">Search real student housing &amp; stays</h2>
+            <span class="caption-3">Live Global Aggregator</span>
+            <h2 class="heading-5" style="margin-top:4px;">Worldwide hotels, apartments, dorms &amp; flights</h2>
           </div>
-          <div id="fx-badge" style="font-size:13px; color:var(--muted);">Loading live ECB rate…</div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="display:inline-flex; gap:6px;">
+              <button id="mode-stays" class="tier-btn active" type="button">Hotels &amp; Stays</button>
+              <button id="mode-flights" class="tier-btn" type="button">Global Flights</button>
+            </div>
+            <div id="fx-badge" style="font-size:13px; color:var(--muted);">Loading live FX…</div>
+          </div>
         </div>
-        <div class="controls-grid">
+        <div id="stays-controls" class="controls-grid">
           <label class="field">
-            Country
+            Region / Country
             <select id="market-select">
-              <option value="FR" selected>France (EUR)</option>
-              <option value="IT">Italy (EUR)</option>
-              <option value="GB">United Kingdom (GBP)</option>
+              <option value="WW" selected>Worldwide (All Countries)</option>
+              <option value="EG">Egypt (EGP)</option>
+              <option value="AE">UAE (AED)</option>
+              <option value="SA">Saudi Arabia (SAR)</option>
+              <option value="QA">Qatar (QAR)</option>
+              <option value="KW">Kuwait (KWD)</option>
+              <option value="BH">Bahrain (BHD)</option>
+              <option value="OM">Oman (OMR)</option>
+              <option value="FR">France (CROUS + Hotels)</option>
+              <option value="IT">Italy (OpenDataHub + Stays)</option>
+              <option value="GB">United Kingdom</option>
             </select>
           </label>
           <label class="field">
-            City
-            <select id="city-select"></select>
+            City / Destination (Any worldwide)
+            <input id="city-input" list="global-cities" value="Cairo" placeholder="Cairo, Dubai, Riyadh, Doha, Paris…" style="background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;">
+            <datalist id="global-cities">
+              <option value="Cairo"><option value="Alexandria"><option value="Sharm El Sheikh"><option value="Hurghada"><option value="Luxor"><option value="Aswan">
+              <option value="Dubai"><option value="Abu Dhabi"><option value="Sharjah">
+              <option value="Riyadh"><option value="Jeddah"><option value="Dammam"><option value="Medina">
+              <option value="Doha"><option value="Kuwait City"><option value="Manama"><option value="Muscat"><option value="Salalah">
+              <option value="Istanbul"><option value="Paris"><option value="Rome"><option value="London"><option value="Milan">
+              <option value="Barcelona"><option value="Madrid"><option value="Berlin"><option value="Amsterdam"><option value="Zurich">
+              <option value="Vienna"><option value="Lisbon"><option value="New York"><option value="Toronto"><option value="Tokyo">
+            </datalist>
           </label>
           <label class="field">
             Stay Category
             <select id="stay-select">
-              <option value="STUDENT_HOUSING" selected>Student Residences</option>
-              <option value="SHORT_STAY">Hotels &amp; Short Stay</option>
-              <option value="LONG_TERM">Long Term Rental</option>
+              <option value="SHORT_STAY" selected>All Hotels, Hostels &amp; Luxury</option>
+              <option value="STUDENT_HOUSING">Student Residences &amp; Dorms</option>
+              <option value="LONG_TERM">Monthly Apartments &amp; Rentals</option>
             </select>
           </label>
           <label class="field">
             Currency
             <select id="currency-select">
-              <option value="EUR" selected>EUR</option>
+              <option value="USD" selected>USD</option>
+              <option value="EGP">EGP</option>
+              <option value="AED">AED</option>
+              <option value="SAR">SAR</option>
+              <option value="QAR">QAR</option>
+              <option value="KWD">KWD</option>
+              <option value="BHD">BHD</option>
+              <option value="OMR">OMR</option>
+              <option value="EUR">EUR</option>
               <option value="GBP">GBP</option>
             </select>
           </label>
           <div style="display:flex; align-items:flex-end;">
-            <button id="search-btn" class="btn btn-primary" style="width:100%; height:42px;">Search live offers</button>
+            <button id="search-btn" class="btn btn-primary" style="width:100%; height:42px;">Search worldwide</button>
           </div>
         </div>
+        <div id="flights-controls" class="controls-grid" style="display:none;">
+          <label class="field">
+            From Airport (IATA)
+            <input id="flight-from" value="CAI" maxlength="3" placeholder="CAI, DXB, LHR…" style="text-transform:uppercase;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;">
+          </label>
+          <label class="field">
+            To Airport (IATA)
+            <input id="flight-to" value="FCO" maxlength="3" placeholder="FCO, CDG, JFK, TYO…" style="text-transform:uppercase;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;">
+          </label>
+          <label class="field">
+            Departure Date
+            <input id="flight-date" type="date" value="2027-06-15" style="background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;">
+          </label>
+          <label class="field">
+            Cabin
+            <select id="flight-cabin">
+              <option value="ECONOMY" selected>Economy</option>
+              <option value="PREMIUM_ECONOMY">Premium Economy</option>
+              <option value="BUSINESS">Business Class</option>
+              <option value="FIRST">First Class</option>
+            </select>
+          </label>
+          <div style="display:flex; align-items:flex-end;">
+            <button id="flight-search-btn" class="btn btn-primary" style="width:100%; height:42px;">Find routes &amp; portals</button>
+          </div>
+        </div>
+        <div id="route-intel-box" style="display:none;margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);text-align:left;font-size:13px;color:var(--ink);"></div>
         <div id="tier-bar" class="tier-bar" style="display:none;">
           <button class="tier-btn active" data-tier="cheapest">Cheapest</button>
           <button class="tier-btn" data-tier="bestValue">Best Value</button>
           <button class="tier-btn" data-tier="goodDeals">Good Deals</button>
           <button class="tier-btn" data-tier="premium">Premium</button>
-          <button class="tier-btn" data-tier="highestPriced">Highest Priced</button>
+          <button class="tier-btn" data-tier="highestPriced">Highest Priced / Luxury</button>
         </div>
         <div id="search-status" class="body-3" style="margin-top:16px;"></div>
         <div id="results-grid" class="results-grid"></div>
@@ -283,7 +341,7 @@
 
   <footer>
     <div class="container footer-inner">
-      <div>© 2026 Casova Platform. Built for Italy, France and the United Kingdom.</div>
+      <div>© 2026 Casova Platform. Worldwide flights, hotels, apartments and student residences.</div>
       <div style="display:flex; gap:20px;">
         <a href="/privacy.html">Privacy Policy</a>
         <a href="/terms.html">Terms of Service</a>
@@ -293,35 +351,64 @@
 
   <script>
     const API_BASE = (window.CASOVA_API_BASE || 'https://casova-edge-gateway.businessforthebusiness.workers.dev/api/v1').replace(/\/$/, '');
-    const CITIES = {
-      FR: ['paris', 'lyon', 'marseille', 'toulouse', 'lille', 'bordeaux', 'nice', 'strasbourg'],
-      IT: ['rome', 'milan', 'bologna', 'turin', 'florence', 'naples', 'padua', 'bolzano'],
-      GB: ['london', 'manchester', 'birmingham', 'edinburgh', 'bristol', 'leeds', 'glasgow', 'oxford']
-    };
     const marketEl = document.getElementById('market-select');
-    const cityEl = document.getElementById('city-select');
+    const cityEl = document.getElementById('city-input');
     const currencyEl = document.getElementById('currency-select');
     const stayEl = document.getElementById('stay-select');
     const statusEl = document.getElementById('search-status');
     const gridEl = document.getElementById('results-grid');
     const tierBar = document.getElementById('tier-bar');
+    const routeIntelBox = document.getElementById('route-intel-box');
+    const staysControls = document.getElementById('stays-controls');
+    const flightsControls = document.getElementById('flights-controls');
+    const modeStaysBtn = document.getElementById('mode-stays');
+    const modeFlightsBtn = document.getElementById('mode-flights');
+    let searchMode = 'stays';
     let latestData = null;
     let activeTier = 'cheapest';
 
-    function populateCities() {
-      const m = marketEl.value;
-      cityEl.innerHTML = CITIES[m].map(c => `<option value="${c}">${c[0].toUpperCase() + c.slice(1)}</option>`).join('');
-      currencyEl.value = m === 'GB' ? 'GBP' : 'EUR';
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+    function switchMode(mode) {
+      searchMode = mode;
+      staysControls.style.display = mode === 'stays' ? 'grid' : 'none';
+      flightsControls.style.display = mode === 'flights' ? 'grid' : 'none';
+      modeStaysBtn.classList.toggle('active', mode === 'stays');
+      modeFlightsBtn.classList.toggle('active', mode === 'flights');
+      routeIntelBox.style.display = 'none';
+      tierBar.style.display = 'none';
+      statusEl.textContent = '';
+      gridEl.innerHTML = '';
     }
-    marketEl.addEventListener('change', populateCities);
-    populateCities();
+    modeStaysBtn.addEventListener('click', () => switchMode('stays'));
+    modeFlightsBtn.addEventListener('click', () => switchMode('flights'));
+
+    marketEl.addEventListener('change', () => {
+      const defaults = {
+        EG: ['Cairo', 'EGP'],
+        AE: ['Dubai', 'AED'],
+        SA: ['Riyadh', 'SAR'],
+        QA: ['Doha', 'QAR'],
+        KW: ['Kuwait City', 'KWD'],
+        BH: ['Manama', 'BHD'],
+        OM: ['Muscat', 'OMR'],
+        FR: ['Paris', 'EUR'],
+        IT: ['Rome', 'EUR'],
+        GB: ['London', 'GBP']
+      }[marketEl.value];
+      if (defaults) { cityEl.value = defaults[0]; currencyEl.value = defaults[1]; }
+      else { currencyEl.value = 'USD'; }
+    });
 
     async function loadFx() {
       try {
         const res = await fetch(API_BASE + '/catalog/fx');
         const json = await res.json();
-        if (json.snapshot?.rates?.GBP) {
-          document.getElementById('fx-badge').textContent = `ECB Live: 1 EUR = ${json.snapshot.rates.GBP} GBP`;
+        const r = json.snapshot?.rates || {};
+        if (r.USD && r.EGP) {
+          document.getElementById('fx-badge').textContent = `FX: 1 EUR = ${r.USD} USD · ${r.GBP || ''} GBP · ${r.EGP} EGP`;
+        } else if (r.GBP) {
+          document.getElementById('fx-badge').textContent = `ECB Live: 1 EUR = ${r.GBP} GBP`;
         }
       } catch {
         document.getElementById('fx-badge').textContent = 'Multi currency live';
@@ -331,7 +418,7 @@
 
     function formatMoney(minorStr, curr) {
       const n = Number(minorStr || 0);
-      return `${curr} ${(n / 100).toFixed(2)}`;
+      return `${esc(curr)} ${(n / 100).toFixed(2)}`;
     }
 
     function renderResults() {
@@ -342,35 +429,61 @@
       const ids = (latestData.rankings && latestData.rankings[activeTier]) || [];
       const list = ids.map(id => byId[id]).filter(Boolean);
 
-      statusEl.textContent = `${offers.length} priced offers and ${dir.length} directory properties verified.`;
+      const dirById = Object.fromEntries(dir.map(o => [o.id, o]));
+      const dirIds = (latestData.directoryRankings && latestData.directoryRankings[activeTier]) || [];
+      const dirList = dirIds.length ? dirIds.map(id => dirById[id]).filter(Boolean) : dir;
+
+      if (searchMode === 'flights' && latestData.routeIntelligence) {
+        const ri = latestData.routeIntelligence;
+        routeIntelBox.style.display = 'block';
+        routeIntelBox.innerHTML = `
+          <strong>${esc(ri.originCity || ri.origin)} (${esc(ri.origin)}) → ${esc(ri.destinationCity || ri.destination)} (${esc(ri.destination)})</strong>
+          ${ri.distanceKm ? ` · ${esc(ri.distanceKm)} km · ~${Math.floor(ri.estimatedDirectMinutes / 60)}h ${ri.estimatedDirectMinutes % 60}m · ~${esc(ri.co2EstimateKg)} kg CO₂` : ''}
+          ${ri.recommendedCarriers?.length ? `<div style="margin-top:4px;color:var(--muted);">Carriers: ${esc(ri.recommendedCarriers.join(', '))}</div>` : ''}
+          ${ri.tip ? `<div style="margin-top:4px;color:#34D399;">${esc(ri.tip)}</div>` : ''}
+        `;
+      } else {
+        routeIntelBox.style.display = 'none';
+      }
+
+      statusEl.textContent = `${offers.length} priced offers and ${dirList.length} ${activeTier} tier options verified (${dir.length} total).`;
       const cards = list.slice(0, 12).map(o => `
         <article class="offer-card">
           <div class="offer-top">
             <div>
-              <strong>${o.propertyName}</strong>
-              <div style="font-size:13px; color:var(--muted); margin-top:4px;">${o.area || ''} · ${o.supplier}</div>
+              <strong>${esc(o.propertyName || o.display?.airline || o.supplier)}</strong>
+              <div style="font-size:13px; color:var(--muted); margin-top:4px;">${esc(o.area || '')} · ${esc(o.supplier)}</div>
             </div>
-            <div class="offer-price">${formatMoney(o.totalAmountMinor, o.currency)}${o.savingsPercentVsMedian ? ` <span style="font-size:12px;color:#34D399;">(-${o.savingsPercentVsMedian}%)</span>` : ''}</div>
+            <div class="offer-price">${formatMoney(o.totalAmountMinor, o.currency)}${o.savingsPercentVsMedian ? ` <span style="font-size:12px;color:#34D399;">(-${esc(o.savingsPercentVsMedian)}%)</span>` : ''}</div>
           </div>
           <div style="font-size:13px; color:var(--muted); margin-top:8px;">
             ${o.monthlyRentMinor ? `Monthly: ${formatMoney(o.monthlyRentMinor, o.currency)} · ` : ''}
             ${o.depositMinor ? `Deposit: ${formatMoney(o.depositMinor, o.currency)} · ` : ''}
-            ${o.roomDescription || ''}
+            ${esc(o.roomDescription || o.baggageSummary || '')}
           </div>
         </article>
       `);
-      const dirCards = dir.slice(0, 8).map(o => `
+      const dirCards = dirList.slice(0, 12).map(o => {
+        const title = o.propertyName || o.display?.airline || o.supplier;
+        const badge = o.display?.categoryLabel || o.display?.badge || 'Verified Option';
+        const links = Array.isArray(o.display?.portalLinks) ? o.display.portalLinks.slice(0, 3) : [];
+        const mainUrl = o.externalUrl;
+        const linkButtons = links.length
+          ? links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none;">${esc(l.portal)}</a>`).join('')
+          : (mainUrl ? `<a href="${esc(mainUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none;">Check Live Fares →</a>` : '');
+        return `
         <article class="offer-card">
           <div class="offer-top">
             <div>
-              <strong>${o.propertyName}</strong>
-              <div style="font-size:13px; color:var(--muted); margin-top:4px;">${o.area || ''} · ${o.supplier}</div>
+              <strong>${esc(title)}</strong>
+              <div style="font-size:13px; color:var(--muted); margin-top:4px;">${esc(o.area || '')} · ${esc(o.supplier)}</div>
             </div>
-            <div class="offer-price" style="color:var(--amber);">Open Directory</div>
+            <div class="offer-price" style="color:var(--amber);font-size:13px;">${esc(badge)}</div>
           </div>
-          <div style="font-size:13px; color:var(--muted); margin-top:8px;">${o.address || o.roomDescription || 'Verified location'}</div>
-        </article>
-      `);
+          <div style="font-size:13px; color:var(--muted); margin-top:8px;">${esc(o.display?.summary || o.address || o.roomDescription || 'Verified global location')}</div>
+          ${linkButtons ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${linkButtons}</div>` : ''}
+        </article>`;
+      });
       gridEl.innerHTML = [...cards, ...dirCards].join('');
     }
 
@@ -382,15 +495,16 @@
     });
 
     document.getElementById('search-btn').addEventListener('click', async () => {
-      statusEl.textContent = 'Querying multi source providers…';
+      statusEl.textContent = 'Querying worldwide hospitality sources…';
       gridEl.innerHTML = '';
+      routeIntelBox.style.display = 'none';
       try {
         const res = await fetch(API_BASE + '/housing/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             market: marketEl.value,
-            city: cityEl.value,
+            city: cityEl.value.trim() || 'Cairo',
             stayType: stayEl.value,
             checkIn: '2027-09-01',
             checkOut: '2027-10-01',
@@ -404,7 +518,45 @@
           tierBar.style.display = 'none';
           return;
         }
-        tierBar.style.display = (latestData.offers || []).length ? 'flex' : 'none';
+        const total = (latestData.offers || []).length + (latestData.directoryOffers || []).length;
+        tierBar.style.display = total ? 'flex' : 'none';
+        renderResults();
+      } catch {
+        statusEl.textContent = 'Could not reach Casova edge gateway right now.';
+      }
+    });
+
+    document.getElementById('flight-search-btn').addEventListener('click', async () => {
+      statusEl.textContent = 'Analyzing multi-hub air routes & global portals…';
+      gridEl.innerHTML = '';
+      routeIntelBox.style.display = 'none';
+      const orig = document.getElementById('flight-from').value.trim().toUpperCase() || 'CAI';
+      const dest = document.getElementById('flight-to').value.trim().toUpperCase() || 'FCO';
+      const dep = document.getElementById('flight-date').value || '2027-06-15';
+      const cabin = document.getElementById('flight-cabin').value || 'ECONOMY';
+      try {
+        const res = await fetch(API_BASE + '/flights/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            market: 'WW',
+            origin: orig,
+            destination: dest,
+            departureDate: dep,
+            tripType: 'ONE_WAY',
+            travellers: 1,
+            currency: currencyEl.value,
+            cabinClass: cabin
+          })
+        });
+        latestData = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = latestData.message || 'Could not compute flight route.';
+          tierBar.style.display = 'none';
+          return;
+        }
+        const total = (latestData.offers || []).length + (latestData.directoryOffers || []).length;
+        tierBar.style.display = total ? 'flex' : 'none';
         renderResults();
       } catch {
         statusEl.textContent = 'Could not reach Casova edge gateway right now.';

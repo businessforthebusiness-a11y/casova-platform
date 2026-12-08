@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  AIRPORT_DIRECTORY,
   CITY_BY_SLUG,
+  GLOBAL_CITY_BY_SLUG,
+  GLOBAL_HUB_CITIES,
   SUPPORTED_CITIES,
   type CityDescriptor,
   type MarketCode,
@@ -34,6 +37,18 @@ export interface WeatherSnapshot {
   dailyMaxC: number | null;
   fetchedAt: string;
   source: string;
+}
+
+export interface ResolvedPlace {
+  slug: string;
+  name: string;
+  countryCode: string;
+  currency: string;
+  lat: number;
+  lon: number;
+  primaryAirport?: string;
+  nearbyAirports: readonly string[];
+  relocationGuideUrl?: string;
 }
 
 const CURATED_UNIVERSITIES: readonly UniversityItem[] = [
@@ -121,23 +136,86 @@ export class CatalogService {
     string,
     { expiresAt: number; data: WeatherSnapshot }
   >();
+  private readonly placeCache = new Map<
+    string,
+    { expiresAt: number; data: ResolvedPlace }
+  >();
 
   listMarkets() {
     return [
       {
+        code: 'WW',
+        name: 'Worldwide (All Countries)',
+        currency: 'USD',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES,
+      },
+      {
+        code: 'EG',
+        name: 'Egypt',
+        currency: 'EGP',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'EG'),
+      },
+      {
+        code: 'AE',
+        name: 'United Arab Emirates',
+        currency: 'AED',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'AE'),
+      },
+      {
+        code: 'SA',
+        name: 'Saudi Arabia',
+        currency: 'SAR',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'SA'),
+      },
+      {
+        code: 'QA',
+        name: 'Qatar',
+        currency: 'QAR',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'QA'),
+      },
+      {
+        code: 'KW',
+        name: 'Kuwait',
+        currency: 'KWD',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'KW'),
+      },
+      {
+        code: 'BH',
+        name: 'Bahrain',
+        currency: 'BHD',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'BH'),
+      },
+      {
+        code: 'OM',
+        name: 'Oman',
+        currency: 'OMR',
+        languages: ['en', 'fr', 'it'],
+        cities: GLOBAL_HUB_CITIES.filter((c) => c.market === 'OM'),
+      },
+      {
         code: 'IT',
+        name: 'Italy',
         currency: 'EUR',
         languages: ['it', 'en', 'fr'],
         cities: SUPPORTED_CITIES.filter((c) => c.market === 'IT'),
       },
       {
         code: 'FR',
+        name: 'France',
         currency: 'EUR',
         languages: ['fr', 'en', 'it'],
         cities: SUPPORTED_CITIES.filter((c) => c.market === 'FR'),
       },
       {
         code: 'GB',
+        name: 'United Kingdom',
         currency: 'GBP',
         languages: ['en', 'fr', 'it'],
         cities: SUPPORTED_CITIES.filter((c) => c.market === 'GB'),
@@ -146,7 +224,185 @@ export class CatalogService {
   }
 
   getCity(slug: string): CityDescriptor | undefined {
-    return CITY_BY_SLUG[slug.toLowerCase()];
+    const key = slug.trim().toLowerCase().replace(/[_\s]+/g, '-');
+    return CITY_BY_SLUG[key] ?? GLOBAL_CITY_BY_SLUG[key];
+  }
+
+  async resolveCityLocation(
+    cityInput: string,
+    marketHint?: string,
+  ): Promise<ResolvedPlace | null> {
+    const normalized = cityInput.trim();
+    if (!normalized) return null;
+    const slug = normalized.toLowerCase().replace(/[_\s]+/g, '-');
+
+    const staticCity = GLOBAL_CITY_BY_SLUG[slug];
+    if (staticCity) {
+      return {
+        slug: staticCity.slug,
+        name: staticCity.nameEn,
+        countryCode: staticCity.market,
+        currency: staticCity.currency,
+        lat: staticCity.lat,
+        lon: staticCity.lon,
+        primaryAirport: staticCity.primaryAirport,
+        nearbyAirports: staticCity.nearbyAirports,
+        relocationGuideUrl: staticCity.relocationGuideUrl,
+      };
+    }
+
+    const upper = normalized.toUpperCase();
+    const airportMatch = AIRPORT_DIRECTORY[upper];
+    if (airportMatch) {
+      return {
+        slug: airportMatch.citySlug,
+        name: airportMatch.cityName,
+        countryCode: airportMatch.countryCode,
+        currency: airportMatch.currency,
+        lat: airportMatch.lat,
+        lon: airportMatch.lon,
+        primaryAirport: airportMatch.iata,
+        nearbyAirports: airportMatch.nearbyAirports,
+      };
+    }
+
+    const cacheKey = `${slug}:${marketHint ?? 'ALL'}`;
+    const cached = this.placeCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+
+    try {
+      const q =
+        marketHint && marketHint !== 'WW'
+          ? `${normalized} ${marketHint}`
+          : normalized;
+      const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&limit=3`;
+      const response = await fetch(nomUrl, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'CasovaTravelPlatform/2.0 (contact@casova-app.web.app)',
+        },
+        signal: AbortSignal.timeout(5_500),
+      });
+      if (response.ok) {
+        const items = (await response.json()) as Array<{
+          lat?: string;
+          lon?: string;
+          name?: string;
+          address?: { city?: string; town?: string; country_code?: string };
+        }>;
+        const hit = items[0];
+        const lat = hit?.lat ? Number.parseFloat(hit.lat) : Number.NaN;
+        const lon = hit?.lon ? Number.parseFloat(hit.lon) : Number.NaN;
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          const cc = (
+            hit.address?.country_code ??
+            marketHint ??
+            'WW'
+          ).toUpperCase();
+          const resolved: ResolvedPlace = {
+            slug,
+            name: hit.address?.city ?? hit.address?.town ?? hit.name ?? normalized,
+            countryCode: cc,
+            currency: currencyForCountry(cc),
+            lat,
+            lon,
+            nearbyAirports: [],
+          };
+          this.placeCache.set(cacheKey, {
+            expiresAt: Date.now() + 24 * 60 * 60_000,
+            data: resolved,
+          });
+          return resolved;
+        }
+      }
+
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=4`;
+      const photonRes = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'CasovaRelocationPlatform/2.0',
+        },
+        signal: AbortSignal.timeout(5_500),
+      });
+      if (!photonRes.ok) return null;
+      const json = (await photonRes.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: {
+            name?: string;
+            city?: string;
+            countrycode?: string;
+          };
+        }>;
+      };
+      const feature = (json.features ?? []).find(
+        (f) => f.geometry?.coordinates?.length === 2,
+      );
+      if (!feature?.geometry?.coordinates) return null;
+
+      const [lon, lat] = feature.geometry.coordinates;
+      const cc = (
+        feature.properties?.countrycode ??
+        marketHint ??
+        'WW'
+      ).toUpperCase();
+      const resolved: ResolvedPlace = {
+        slug,
+        name: feature.properties?.city ?? feature.properties?.name ?? normalized,
+        countryCode: cc,
+        currency: currencyForCountry(cc),
+        lat,
+        lon,
+        nearbyAirports: [],
+      };
+      this.placeCache.set(cacheKey, {
+        expiresAt: Date.now() + 24 * 60 * 60_000,
+        data: resolved,
+      });
+      return resolved;
+    } catch {
+      return null;
+    }
+  }
+
+  async searchPlaces(query: string): Promise<ResolvedPlace[]> {
+    const q = query.trim().toLowerCase();
+    const localMatches = GLOBAL_HUB_CITIES.filter(
+      (c) =>
+        !q ||
+        c.nameEn.toLowerCase().includes(q) ||
+        c.slug.includes(q) ||
+        c.primaryAirport.toLowerCase() === q ||
+        c.nearbyAirports.some((a) => a.toLowerCase() === q) ||
+        c.market.toLowerCase() === q,
+    ).map<ResolvedPlace>((c) => ({
+      slug: c.slug,
+      name: c.nameEn,
+      countryCode: c.market,
+      currency: c.currency,
+      lat: c.lat,
+      lon: c.lon,
+      primaryAirport: c.primaryAirport,
+      nearbyAirports: c.nearbyAirports,
+      relocationGuideUrl: c.relocationGuideUrl,
+    }));
+
+    if (!q || localMatches.length >= 6) {
+      return localMatches.slice(0, 15);
+    }
+
+    const dynamic = await this.resolveCityLocation(query);
+    if (
+      dynamic &&
+      !localMatches.some(
+        (m) => m.name.toLowerCase() === dynamic.name.toLowerCase(),
+      )
+    ) {
+      return [...localMatches, dynamic].slice(0, 15);
+    }
+    return localMatches;
   }
 
   async getFxRates(): Promise<FxRatesSnapshot | null> {
@@ -154,34 +410,55 @@ export class CatalogService {
       return this.fxCache.data;
     }
 
-    try {
-      const response = await fetch(
-        'https://api.frankfurter.dev/v1/latest?base=EUR&symbols=GBP,USD',
-        { signal: AbortSignal.timeout(5_000) },
-      );
-      if (!response.ok) return this.fxCache?.data ?? null;
-      const json = (await response.json()) as {
-        base?: string;
+    const mergedRates: Record<string, number> = { EUR: 1 };
+    let asOfDate = new Date().toISOString().slice(0, 10);
+    let source = 'frankfurter_ecb';
+
+    const [ecbRes, globalRes] = await Promise.allSettled([
+      fetch(
+        'https://api.frankfurter.dev/v1/latest?base=EUR&symbols=GBP,USD,CHF,TRY,CAD,AUD,JPY,SGD',
+        { signal: AbortSignal.timeout(7_500) },
+      ),
+      fetch('https://open.er-api.com/v6/latest/EUR', {
+        signal: AbortSignal.timeout(7_500),
+      }),
+    ]);
+
+    if (globalRes.status === 'fulfilled' && globalRes.value.ok) {
+      const gJson = (await globalRes.value.json()) as {
+        rates?: Record<string, number>;
+      };
+      if (gJson.rates) {
+        Object.assign(mergedRates, gJson.rates);
+        source = 'ecb_and_open_er_api';
+      }
+    }
+
+    if (ecbRes.status === 'fulfilled' && ecbRes.value.ok) {
+      const json = (await ecbRes.value.json()) as {
         date?: string;
         rates?: Record<string, number>;
       };
-      if (!json.rates || typeof json.rates.GBP !== 'number') {
-        return this.fxCache?.data ?? null;
+      if (json.date) asOfDate = json.date;
+      if (json.rates) {
+        // Authoritative ECB rates override where available
+        Object.assign(mergedRates, json.rates);
       }
+    }
 
-      const snapshot: FxRatesSnapshot = {
-        base: json.base ?? 'EUR',
-        asOfDate: json.date ?? new Date().toISOString().slice(0, 10),
-        fetchedAt: new Date().toISOString(),
-        rates: json.rates,
-        source: 'frankfurter_ecb',
-      };
-      this.fxCache = { expiresAt: Date.now() + 30 * 60_000, data: snapshot };
-      return snapshot;
-    } catch (error) {
-      this.logger.warn(`FX lookup failed: ${(error as Error).message}`);
+    if (Object.keys(mergedRates).length <= 1) {
       return this.fxCache?.data ?? null;
     }
+
+    const snapshot: FxRatesSnapshot = {
+      base: 'EUR',
+      asOfDate,
+      fetchedAt: new Date().toISOString(),
+      rates: mergedRates,
+      source,
+    };
+    this.fxCache = { expiresAt: Date.now() + 60 * 60_000, data: snapshot };
+    return snapshot;
   }
 
   async convertMinor(
@@ -221,7 +498,8 @@ export class CatalogService {
     city?: string;
     query?: string;
   }): Promise<UniversityItem[]> {
-    const market = params.market;
+    const market =
+      params.market && params.market !== 'WW' ? params.market : undefined;
     const cityFilter = params.city?.trim().toLowerCase();
     const q = params.query?.trim();
     const cacheKey = `${market ?? 'ALL'}:${cityFilter ?? ''}:${q ?? ''}`;
@@ -239,7 +517,7 @@ export class CatalogService {
 
     try {
       const filters = [
-        `country_code:${market ?? 'IT|FR|GB'}`,
+        market ? `country_code:${market}` : 'country_code:IT|FR|GB|DE|ES|NL|EG|AE|US',
         'type:education',
       ];
       if (q) filters.push(`display_name.search:${encodeURIComponent(q)}`);
@@ -271,7 +549,7 @@ export class CatalogService {
         .map<UniversityItem>((item) => ({
           id: (item.id ?? item.display_name ?? '').split('/').pop() ?? 'uni',
           name: item.display_name!,
-          market: (item.country_code as MarketCode) ?? 'IT',
+          market: item.country_code ?? 'IT',
           city: item.geo?.city ?? params.city ?? '',
           lat: item.geo?.latitude ?? null,
           lon: item.geo?.longitude ?? null,
@@ -286,22 +564,24 @@ export class CatalogService {
       });
       return merged;
     } catch (error) {
-      this.logger.warn(`OpenAlex university lookup failed: ${(error as Error).message}`);
+      this.logger.warn(
+        `OpenAlex university lookup failed: ${(error as Error).message}`,
+      );
       return fallback;
     }
   }
 
   async getCityWeather(citySlug: string): Promise<WeatherSnapshot | null> {
-    const city = this.getCity(citySlug);
-    if (!city) return null;
+    const place = await this.resolveCityLocation(citySlug);
+    if (!place) return null;
 
-    const cached = this.weatherCache.get(city.slug);
+    const cached = this.weatherCache.get(place.slug);
     if (cached && cached.expiresAt > Date.now()) {
       return cached.data;
     }
 
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max&forecast_days=1&timezone=auto`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max&forecast_days=1&timezone=auto`;
       const response = await fetch(url, { signal: AbortSignal.timeout(4_500) });
       if (!response.ok) return cached?.data ?? null;
 
@@ -318,7 +598,7 @@ export class CatalogService {
       };
 
       const snapshot: WeatherSnapshot = {
-        city: city.slug,
+        city: place.slug,
         temperatureC: json.current?.temperature_2m ?? null,
         windKmh: json.current?.wind_speed_10m ?? null,
         weatherCode: json.current?.weather_code ?? null,
@@ -327,7 +607,7 @@ export class CatalogService {
         fetchedAt: new Date().toISOString(),
         source: 'open_meteo',
       };
-      this.weatherCache.set(city.slug, {
+      this.weatherCache.set(place.slug, {
         expiresAt: Date.now() + 30 * 60_000,
         data: snapshot,
       });
@@ -337,4 +617,25 @@ export class CatalogService {
       return cached?.data ?? null;
     }
   }
+}
+
+function currencyForCountry(countryCode: string): string {
+  const map: Record<string, string> = {
+    GB: 'GBP',
+    US: 'USD',
+    EG: 'EGP',
+    AE: 'AED',
+    SA: 'SAR',
+    QA: 'QAR',
+    KW: 'KWD',
+    BH: 'BHD',
+    OM: 'OMR',
+    CH: 'CHF',
+    CA: 'CAD',
+    JP: 'JPY',
+    AU: 'AUD',
+    SG: 'SGD',
+    TR: 'TRY',
+  };
+  return map[countryCode] ?? 'EUR';
 }

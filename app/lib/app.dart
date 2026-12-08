@@ -90,12 +90,13 @@ class _RelocationAppState extends State<RelocationApp> {
     setState(() {
       _locale = saved.locale;
       _marketCode = market.code;
-      _currencyCode = saved.currency == 'GBP' || saved.currency == 'EUR'
-          ? saved.currency
+      final savedCur = saved.currency.toUpperCase();
+      _currencyCode = supportedGlobalCurrencies.contains(savedCur)
+          ? savedCur
           : market.defaultCurrency;
-      _destinationKey = market.cityKeys.contains(saved.destinationKey)
-          ? saved.destinationKey
-          : null;
+      final savedCity = saved.destinationKey?.trim();
+      _destinationKey =
+          (savedCity != null && savedCity.isNotEmpty) ? savedCity : null;
       _universityName = saved.universityName;
       _universityLat = saved.universityLat;
       _universityLon = saved.universityLon;
@@ -133,12 +134,13 @@ class _RelocationAppState extends State<RelocationApp> {
       if (plan != null) {
         final planMarket = TravelMarket.fromCode('${plan['market'] ?? _marketCode}');
         _marketCode = planMarket.code;
-        if (plan['currency'] == 'EUR' || plan['currency'] == 'GBP') {
-          _currencyCode = plan['currency'] as String;
+        final cloudCur = plan['currency']?.toString().toUpperCase();
+        if (cloudCur != null && supportedGlobalCurrencies.contains(cloudCur)) {
+          _currencyCode = cloudCur;
         }
         if (plan['city'] is String &&
-            planMarket.cityKeys.contains(plan['city'])) {
-          _destinationKey = plan['city'] as String;
+            (plan['city'] as String).trim().isNotEmpty) {
+          _destinationKey = (plan['city'] as String).trim();
         }
         if (plan['universityName'] is String) {
           _universityName = plan['universityName'] as String;
@@ -187,8 +189,10 @@ class _RelocationAppState extends State<RelocationApp> {
     final market = TravelMarket.fromCode(marketCode);
     setState(() {
       _marketCode = market.code;
-      _currencyCode = market.defaultCurrency;
-      if (!market.cityKeys.contains(_destinationKey)) {
+      if (!supportedGlobalCurrencies.contains(_currencyCode)) {
+        _currencyCode = market.defaultCurrency;
+      }
+      if (market.code != 'WW' && !market.cityKeys.contains(_destinationKey)) {
         _destinationKey = null;
         _universityName = null;
         _universityLat = null;
@@ -296,8 +300,11 @@ class _RelocationAppState extends State<RelocationApp> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) =>
-          DestinationPickerSheet(strings: strings, marketCode: _marketCode),
+      builder: (context) => DestinationPickerSheet(
+        strings: strings,
+        marketCode: _marketCode,
+        api: _api,
+      ),
     );
     if (selected != null) {
       setState(() {
@@ -330,7 +337,7 @@ class _RelocationAppState extends State<RelocationApp> {
           final strings = AppStrings.of(context);
           final destination = _destinationKey == null
               ? null
-              : strings.text(_destinationKey!);
+              : _formatCityDisplay(strings, _destinationKey!);
           final screens = <Widget>[
             HomeScreen(
               destination: destination,
@@ -432,81 +439,226 @@ class _RelocationAppState extends State<RelocationApp> {
   }
 }
 
-class DestinationPickerSheet extends StatelessWidget {
+String _formatCityDisplay(AppStrings strings, String keyOrCity) {
+  final translated = strings.text(keyOrCity);
+  if (translated != keyOrCity) return translated;
+  return keyOrCity
+      .split('_')
+      .map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}')
+      .join(' ');
+}
+
+class DestinationPickerSheet extends StatefulWidget {
   const DestinationPickerSheet({
     required this.strings,
     required this.marketCode,
+    this.api,
     super.key,
   });
 
   final AppStrings strings;
   final String marketCode;
+  final BackendApiClient? api;
+
+  @override
+  State<DestinationPickerSheet> createState() => _DestinationPickerSheetState();
+}
+
+class _DestinationPickerSheetState extends State<DestinationPickerSheet> {
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  List<Map<String, dynamic>> _remotePlaces = const [];
+  bool _searchingRemote = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    final q = value.trim();
+    if (q.length < 2 || widget.api == null) {
+      setState(() {
+        _remotePlaces = const [];
+        _searchingRemote = false;
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 280), () async {
+      if (!mounted) return;
+      setState(() => _searchingRemote = true);
+      final res = await widget.api!.searchPlaces(q);
+      if (!mounted) return;
+      final places = res.isSuccess && res.body['places'] is List
+          ? (res.body['places'] as List)
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList()
+          : <Map<String, dynamic>>[];
+      setState(() {
+        _remotePlaces = places;
+        _searchingRemote = false;
+      });
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final cities = TravelMarket.fromCode(marketCode).cityKeys;
+    final query = _searchController.text.trim();
+    final lower = query.toLowerCase();
+    final baseCities = TravelMarket.fromCode(widget.marketCode).cityKeys;
+    final filteredKeys = query.isEmpty
+        ? baseCities
+        : baseCities.where((key) {
+            final label = _formatCityDisplay(widget.strings, key).toLowerCase();
+            final airport = (cityAirportCodes[key] ?? '').toLowerCase();
+            return key.contains(lower) ||
+                label.contains(lower) ||
+                airport.contains(lower);
+          }).toList();
+
     return SafeArea(
-      child: Container(
-        constraints: const BoxConstraints(maxHeight: 520),
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.line,
-                  borderRadius: BorderRadius.circular(10),
+        child: Container(
+          constraints: const BoxConstraints(maxHeight: 560),
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.line,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              strings.text('choose_city'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 4),
-            Text(strings.text('destination_prompt')),
-            const SizedBox(height: 12),
-            Expanded(
-              child: ListView.builder(
-                itemCount: cities.length,
-                itemBuilder: (context, idx) {
-                  final key = cities[idx];
-                  return Material(
-                    color: AppColors.surface,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const CircleAvatar(
-                        backgroundColor: AppColors.paleTeal,
-                        child: Icon(
-                          Icons.location_city_rounded,
-                          color: AppColors.teal,
+              const SizedBox(height: 16),
+              Text(
+                widget.strings.text('choose_city'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(widget.strings.text('destination_prompt')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _searchController,
+                onChanged: _onQueryChanged,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (val) {
+                  if (val.trim().length >= 2) {
+                    Navigator.of(context).pop(val.trim());
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search any city worldwide (Cairo, Dubai, Tokyo...)',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _searchingRemote
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : (query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded),
+                              onPressed: () {
+                                _searchController.clear();
+                                _onQueryChanged('');
+                              },
+                            )
+                          : null),
+                ),
+              ),
+              if (query.length >= 2) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).pop(query),
+                    icon: const Icon(Icons.public_rounded),
+                    label: Text('Use "$query" (Global search)'),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView(
+                  children: [
+                    ..._remotePlaces.map((place) {
+                      final name = place['name']?.toString() ?? '';
+                      final country = place['countryCode']?.toString() ?? '';
+                      final slug = place['slug']?.toString() ?? name;
+                      final airport = place['primaryAirport']?.toString() ?? '';
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(
+                          backgroundColor: AppColors.paleTeal,
+                          child: Icon(
+                            Icons.travel_explore_rounded,
+                            color: AppColors.teal,
+                          ),
+                        ),
+                        title: Text(name),
+                        subtitle: Text(
+                          [country, airport].where((e) => e.isNotEmpty).join(' · '),
+                        ),
+                        trailing: const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 16,
+                        ),
+                        onTap: () => Navigator.of(context).pop(
+                          cityAirportCodes.containsKey(slug) ? slug : name,
+                        ),
+                      );
+                    }),
+                    ...filteredKeys.map(
+                      (key) => Material(
+                        color: AppColors.surface,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const CircleAvatar(
+                            backgroundColor: AppColors.paleTeal,
+                            child: Icon(
+                              Icons.location_city_rounded,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                          title: Text(
+                            _formatCityDisplay(widget.strings, key),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          subtitle: Text(cityAirportCodes[key] ?? ''),
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 16,
+                          ),
+                          onTap: () => Navigator.of(context).pop(key),
                         ),
                       ),
-                      title: Text(
-                        strings.text(key),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      subtitle: Text(cityAirportCodes[key] ?? ''),
-                      trailing: const Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 16,
-                      ),
-                      onTap: () => Navigator.of(context).pop(key),
                     ),
-                  );
-                },
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

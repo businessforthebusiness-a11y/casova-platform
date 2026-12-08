@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
-import { SUPPORTED_CITIES } from '../catalog/market-catalog.js';
+import {
+  AIRPORT_DIRECTORY,
+  haversineKm,
+  SUPPORTED_CITIES,
+} from '../catalog/market-catalog.js';
 import { CacheCoalescer } from '../common/cache-coalescer.js';
 import type { BackendEnvironment } from '../config/environment.js';
 import { FlightSearchDto } from './flight-search.dto.js';
@@ -24,6 +28,7 @@ import {
   type RankedOffer,
 } from '../integrations/provider-search.js';
 import {
+  buildDirectoryRankings,
   calculateAllInTotalMinor,
   computeMarketDealMetrics,
   type DealMetric,
@@ -194,12 +199,18 @@ export class FlightsService {
       const rankings = rankOffers(ranked);
       const scores = bestValueScores(ranked);
       const dealMetrics = computeMarketDealMetrics(ranked);
+      const directoryRankings = buildDirectoryRankings(batch.directoryOffers);
+      const routeIntelligence = buildRouteIntelligence(
+        query.origin,
+        query.destination,
+      );
 
       return {
         searchedAt: batch.searchedAt,
         currency: query.currency,
         partial: batch.partial,
-        nearbyAirports: nearbyAirportsFor(query.destination),
+        nearbyAirports: routeIntelligence.destinationAirports,
+        routeIntelligence,
         comparison: {
           method: 'all_in_fare_ecb_fx_normalized',
           bestValueWeights: rankings.bestValueWeights,
@@ -211,6 +222,7 @@ export class FlightsService {
           premium: rankings.premium,
           highestPriced: rankings.highestPriced,
         },
+        directoryRankings,
         providers: batch.providers,
         offers: filteredOffers.map((offer) =>
           toFlightOfferResponse(
@@ -219,10 +231,10 @@ export class FlightsService {
             dealMetrics.get(offerId(offer)),
           ),
         ),
-            directoryOffers: batch.directoryOffers.map((offer) =>
-              toFlightOfferResponse(offer, 0),
-            ),
-          };
+        directoryOffers: batch.directoryOffers.map((offer) =>
+          toFlightOfferResponse(offer, 0),
+        ),
+      };
         },
       );
     } catch (error) {
@@ -245,10 +257,71 @@ export class FlightsService {
 }
 
 function nearbyAirportsFor(iata: string): readonly string[] {
+  const upper = iata.trim().toUpperCase();
+  const dir = AIRPORT_DIRECTORY[upper];
+  if (dir) return dir.nearbyAirports;
   const city = SUPPORTED_CITIES.find(
-    (c) => c.primaryAirport === iata || c.nearbyAirports.includes(iata),
+    (c) => c.primaryAirport === upper || c.nearbyAirports.includes(upper),
   );
-  return city ? city.nearbyAirports : [iata];
+  return city ? city.nearbyAirports : [upper];
+}
+
+function buildRouteIntelligence(origin: string, destination: string) {
+  const orig = AIRPORT_DIRECTORY[origin.trim().toUpperCase()];
+  const dest = AIRPORT_DIRECTORY[destination.trim().toUpperCase()];
+  const distanceKm =
+    orig && dest ? Math.round(haversineKm(orig.lat, orig.lon, dest.lat, dest.lon)) : null;
+  const estimatedDirectMinutes =
+    distanceKm !== null ? Math.max(55, Math.round((distanceKm / 780) * 60 + 35)) : null;
+  const co2EstimateKg =
+    distanceKm !== null ? Math.max(28, Math.round(distanceKm * 0.115)) : null;
+
+  const originAirports = orig?.nearbyAirports ?? nearbyAirportsFor(origin);
+  const destinationAirports = dest?.nearbyAirports ?? nearbyAirportsFor(destination);
+  const budgetAirports = [
+    ...new Set(
+      [...originAirports, ...destinationAirports].filter(
+        (code) => AIRPORT_DIRECTORY[code]?.budgetHub === true,
+      ),
+    ),
+  ];
+  const recommendedCarriers = [
+    ...new Set([...(orig?.flagCarriers ?? []), ...(dest?.flagCarriers ?? [])]),
+  ].slice(0, 6);
+
+  const hasBudgetHubHack = budgetAirports.length > 0;
+  const tipParts: string[] = [];
+  if (hasBudgetHubHack) {
+    tipParts.push(
+      `Check low-cost secondary airports (${budgetAirports.join(', ')}) for 20-55% lower fares.`,
+    );
+  }
+  if (distanceKm !== null && distanceKm <= 1400) {
+    tipParts.push(
+      `Short corridor (~${distanceKm} km): also compare city-center rail options alongside budget flights.`,
+    );
+  }
+  if (tipParts.length === 0) {
+    tipParts.push(
+      'Compare Kiwi virtual interlining, Skyscanner whole-month calendar, and official carrier direct cabin baggage rules.',
+    );
+  }
+
+  return {
+    origin: origin.trim().toUpperCase(),
+    destination: destination.trim().toUpperCase(),
+    originCity: orig?.cityName ?? null,
+    destinationCity: dest?.cityName ?? null,
+    distanceKm,
+    estimatedDirectMinutes,
+    co2EstimateKg,
+    originAirports,
+    destinationAirports,
+    budgetAirports,
+    hasBudgetHubHack,
+    recommendedCarriers,
+    tip: tipParts.join(' '),
+  };
 }
 
 function offerId(offer: NormalizedFlightOffer): string {

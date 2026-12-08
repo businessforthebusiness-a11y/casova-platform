@@ -9,12 +9,20 @@ import {
   buildBookingInvoicePayload,
   renderBookingInvoiceHtml,
 } from '../src/bookings/invoice-renderer.js';
+import {
+  AIRPORT_DIRECTORY,
+  GLOBAL_CITY_BY_SLUG,
+  haversineKm,
+} from '../src/catalog/market-catalog.js';
+import { CatalogService } from '../src/catalog/catalog.service.js';
 import { CacheCoalescer } from '../src/common/cache-coalescer.js';
 import { assertJournalTransfer } from '../src/financial/journal-invariants.js';
+import { FlightMetaDirectorySupplier } from '../src/integrations/flights/flight-meta-directory.supplier.js';
 import { parseCrousPricingFromInfos, parseHouseServices } from '../src/integrations/lodging/crous-france-lodging.supplier.js';
 import { decimalToMinorUnits, parseIsoDurationMinutes } from '../src/integrations/money-utils.js';
 import { rankOffers } from '../src/integrations/provider-search.js';
 import {
+  buildDirectoryRankings,
   calculateAllInTotalMinor,
   calculatePlatformFeeMinor,
   computeMarketDealMetrics,
@@ -207,4 +215,62 @@ void test('buildBookingInvoicePayload generates clean customer receipt without e
   assert.ok(html.includes('INV-CSV-ABC123'));
   assert.ok(!html.toLowerCase().includes('commission'));
   assert.ok(!JSON.stringify(invoice).includes('platformFeeMinor'));
+});
+
+void test('FlightMetaDirectorySupplier computes global multi-hub intelligence across all 5 tiers', async () => {
+  const supplier = new FlightMetaDirectorySupplier();
+  const controller = new AbortController();
+
+  const cairoToRome = await supplier.search(
+    {
+      market: 'WW',
+      origin: 'CAI',
+      destination: 'FCO',
+      departureDate: '2027-06-15',
+      travellers: 1,
+      currency: 'EGP',
+    },
+    controller.signal,
+  );
+  assert.ok(cairoToRome.length >= 12);
+  const budgetPair = cairoToRome.find((o) => o.supplierOfferId.endsWith('budget-hub-pair'));
+  assert.ok(budgetPair, 'Should include SPX->CIA budget airport hack for CAI->FCO');
+  assert.equal(budgetPair.segments[0]?.origin, 'SPX');
+  assert.equal(budgetPair.segments[0]?.destination, 'CIA');
+  assert.ok((budgetPair.displaySnapshot.distanceKm as number) > 1900);
+
+  const dirRankings = buildDirectoryRankings(cairoToRome);
+  assert.ok(dirRankings.cheapest.length >= 2);
+  assert.ok(dirRankings.bestValue.length >= 2);
+  assert.ok(dirRankings.goodDeals.length >= 2);
+  assert.ok(dirRankings.premium.length >= 2);
+  assert.ok(dirRankings.highestPriced.length >= 2);
+
+  const parisToLondon = await supplier.search(
+    {
+      market: 'WW',
+      origin: 'CDG',
+      destination: 'LHR',
+      departureDate: '2027-07-10',
+      travellers: 2,
+      currency: 'EUR',
+    },
+    controller.signal,
+  );
+  assert.ok(
+    parisToLondon.some((o) => o.supplierOfferId.endsWith('omio-air-rail')),
+    'Intra-EU short routes should include Omio air+rail compare',
+  );
+});
+
+void test('Global catalog covers MENA/global hubs and resolves places locally', async () => {
+  assert.ok(GLOBAL_CITY_BY_SLUG.cairo);
+  assert.ok(GLOBAL_CITY_BY_SLUG.dubai);
+  assert.ok(GLOBAL_CITY_BY_SLUG.tokyo);
+  assert.ok(AIRPORT_DIRECTORY.CAI.nearbyAirports.includes('SPX'));
+  assert.ok(haversineKm(30.0444, 31.2357, 25.2048, 55.2708) > 2300);
+
+  const catalog = new CatalogService();
+  const cairoMatches = await catalog.searchPlaces('cairo');
+  assert.ok(cairoMatches.some((p) => p.slug === 'cairo' && p.primaryAirport === 'CAI'));
 });

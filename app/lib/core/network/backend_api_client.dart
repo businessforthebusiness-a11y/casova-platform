@@ -57,6 +57,8 @@ class BackendApiClient implements TravelSearchApi {
   Future<ApiResponse> readiness() => _get('health/ready');
   Future<ApiResponse> liveHealth() => _get('health/live');
   Future<ApiResponse> listMarkets() => _get('catalog/markets');
+  Future<ApiResponse> searchPlaces(String q) =>
+      _get('catalog/places?q=${Uri.encodeComponent(q)}');
   Future<ApiResponse> fxRates() => _get('catalog/fx');
   Future<ApiResponse> weather(String city) => _get('catalog/weather/$city');
   Future<ApiResponse> universities({String? market, String? city, String? q}) {

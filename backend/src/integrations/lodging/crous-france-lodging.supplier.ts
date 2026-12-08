@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { BackendEnvironment } from '../../config/environment.js';
-import { CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
+import { GLOBAL_CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
 import type {
   LodgingBookingCommand,
   LodgingBookingResult,
@@ -112,7 +112,7 @@ export class CrousFranceLodgingSupplier implements LodgingSupplierPort {
     if (command.market !== 'FR') return [];
     if (command.stayType === 'SHORT_STAY') return [];
 
-    const city = CITY_BY_SLUG[command.city];
+    const city = GLOBAL_CITY_BY_SLUG[command.city.trim().toLowerCase()];
     if (!city?.crousQuery) return [];
 
     const records = await this.fetchCityRecords(city.crousQuery, signal);

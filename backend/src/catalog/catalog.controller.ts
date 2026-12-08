@@ -23,10 +23,22 @@ export class CatalogController {
     return { available: rates !== null, snapshot: rates };
   }
 
+  @Get('places')
+  @Header('Cache-Control', 'public, max-age=43200')
+  @ApiOperation({
+    summary:
+      'Search global cities, relocation hubs, and airports worldwide via catalog + OpenStreetMap.',
+  })
+  @ApiQuery({ name: 'q', required: false })
+  async places(@Query('q') query?: string) {
+    const places = await this.catalog.searchPlaces(query ?? '');
+    return { count: places.length, places };
+  }
+
   @Get('universities')
   @Header('Cache-Control', 'public, max-age=43200')
-  @ApiOperation({ summary: 'Search live universities in Italy, France, and the UK.' })
-  @ApiQuery({ name: 'market', required: false, enum: ['IT', 'FR', 'GB'] })
+  @ApiOperation({ summary: 'Search live universities worldwide.' })
+  @ApiQuery({ name: 'market', required: false })
   @ApiQuery({ name: 'city', required: false })
   @ApiQuery({ name: 'q', required: false })
   async universities(
@@ -34,7 +46,7 @@ export class CatalogController {
     @Query('city') city?: string,
     @Query('q') query?: string,
   ) {
-    if (market && !['IT', 'FR', 'GB'].includes(market)) {
+    if (market && !/^[A-Z]{2}$/.test(market)) {
       throw new BadRequestException({ code: 'INVALID_MARKET' });
     }
     const items = await this.catalog.searchUniversities({

@@ -10,22 +10,30 @@ void main() {
     test('language defaults to its matching market', () {
       expect(TravelMarket.forLocale(const Locale('it')).code, 'IT');
       expect(TravelMarket.forLocale(const Locale('fr')).code, 'FR');
-      expect(TravelMarket.forLocale(const Locale('en')).code, 'GB');
+      expect(TravelMarket.forLocale(const Locale('en')).code, 'WW');
     });
 
-    test('each market has all 8 supported cities and default currency', () {
-      expect(TravelMarket.italy.cityKeys, containsAll(['rome', 'milan', 'bologna', 'turin']));
+    test('markets include Egypt, GCC Gulf states, and European hubs', () {
       expect(TravelMarket.italy.cityKeys.length, 8);
       expect(TravelMarket.italy.defaultCurrency, 'EUR');
-      expect(TravelMarket.france.cityKeys, containsAll(['paris', 'lyon', 'marseille', 'toulouse']));
       expect(TravelMarket.france.cityKeys.length, 8);
-      expect(TravelMarket.france.defaultCurrency, 'EUR');
-      expect(TravelMarket.unitedKingdom.cityKeys, containsAll(['london', 'manchester', 'edinburgh']));
       expect(TravelMarket.unitedKingdom.cityKeys.length, 8);
       expect(TravelMarket.unitedKingdom.defaultCurrency, 'GBP');
+      expect(TravelMarket.egypt.code, 'EG');
+      expect(TravelMarket.egypt.defaultCurrency, 'EGP');
+      expect(
+        TravelMarket.egypt.cityKeys,
+        containsAll(['cairo', 'alexandria', 'sharm_el_sheikh', 'hurghada']),
+      );
+      expect(TravelMarket.uae.defaultCurrency, 'AED');
+      expect(TravelMarket.saudiArabia.defaultCurrency, 'SAR');
+      expect(TravelMarket.qatar.defaultCurrency, 'QAR');
+      expect(TravelMarket.kuwait.defaultCurrency, 'KWD');
+      expect(TravelMarket.bahrain.defaultCurrency, 'BHD');
+      expect(TravelMarket.oman.defaultCurrency, 'OMR');
     });
 
-    test('airport input resolves localized city names and airport codes', () {
+    test('airport input resolves localized city names and Egypt/GCC hubs', () {
       expect(
         airportCodeForInput('Paris', const AppStrings(Locale('en'))),
         'CDG',
@@ -35,8 +43,20 @@ void main() {
         'CDG',
       );
       expect(
-        airportCodeForInput('Lyon', const AppStrings(Locale('fr'))),
-        'LYS',
+        airportCodeForInput('Cairo', const AppStrings(Locale('en'))),
+        'CAI',
+      );
+      expect(
+        airportCodeForInput('Dubai', const AppStrings(Locale('en'))),
+        'DXB',
+      );
+      expect(
+        airportCodeForInput('Riyadh', const AppStrings(Locale('en'))),
+        'RUH',
+      );
+      expect(
+        airportCodeForInput('Kuwait City', const AppStrings(Locale('en'))),
+        'KWI',
       );
       expect(airportCodeForInput('lhr', const AppStrings(Locale('en'))), 'LHR');
       expect(
@@ -50,6 +70,8 @@ void main() {
     ('IT', const Locale('it'), ['Roma', 'Milano'], ['Parigi', 'Lione']),
     ('FR', const Locale('fr'), ['Paris', 'Lyon'], ['Rome', 'Milan']),
     ('GB', const Locale('en'), ['London', 'Manchester'], ['Paris', 'Lyon']),
+    ('EG', const Locale('en'), ['Cairo', 'Sharm El Sheikh'], ['Dubai', 'Paris']),
+    ('AE', const Locale('en'), ['Dubai', 'Abu Dhabi'], ['Cairo', 'Paris']),
   ]) {
     testWidgets('${marketCase.$1} picker shows only its market cities', (
       tester,

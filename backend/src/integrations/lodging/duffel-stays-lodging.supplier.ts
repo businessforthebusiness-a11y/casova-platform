@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CatalogService } from '../../catalog/catalog.service.js';
 import type { BackendEnvironment } from '../../config/environment.js';
-import { CITY_BY_SLUG } from '../../catalog/market-catalog.js';
+import { GLOBAL_CITY_BY_SLUG } from '../../catalog/market-catalog.js';
 import type {
   LodgingBookingCommand,
   LodgingBookingResult,
@@ -36,6 +37,7 @@ export class DuffelStaysLodgingSupplier implements LodgingSupplierPort {
 
   constructor(
     private readonly config: ConfigService<BackendEnvironment, true>,
+    @Optional() private readonly catalog?: CatalogService,
   ) {}
 
   isEnabled(): boolean {
@@ -59,7 +61,9 @@ export class DuffelStaysLodgingSupplier implements LodgingSupplierPort {
   ): Promise<NormalizedStayOffer[]> {
     if (!this.isEnabled()) return [];
     if (command.stayType === 'LONG_TERM') return [];
-    const city = CITY_BY_SLUG[command.city];
+    const city =
+      (await this.catalog?.resolveCityLocation(command.city, command.market)) ??
+      GLOBAL_CITY_BY_SLUG[command.city.trim().toLowerCase()];
     if (!city) return [];
 
     const res = await fetch(`${this.baseUrl}/stays/search`, {
@@ -111,7 +115,9 @@ export class DuffelStaysLodgingSupplier implements LodgingSupplierPort {
           mandatoryFeesMinor: 0n,
           propertyName: acc.name!,
           propertyType: 'HOTEL',
-          area: acc.location?.address?.city_name ?? city.nameEn,
+          area:
+            acc.location?.address?.city_name ??
+            ('name' in city ? city.name : city.nameEn),
           address: acc.location?.address?.line_one,
           lat: acc.location?.geographic_coordinates?.latitude,
           lon: acc.location?.geographic_coordinates?.longitude,

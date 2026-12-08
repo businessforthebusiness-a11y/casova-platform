@@ -6,19 +6,21 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  IsString,
   Matches,
   Max,
   Min,
+  MinLength,
 } from 'class-validator';
-import { SUPPORTED_CITY_SLUGS } from '../catalog/market-catalog.js';
 
 export class HousingSearchDto {
-  @ApiProperty({ enum: ['IT', 'FR', 'GB'], example: 'IT' })
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @ApiProperty({ example: 'FR', description: 'ISO country code or WW for global search.' })
+  @Matches(/^[A-Z]{2}$/)
+  market = 'WW';
 
-  @ApiProperty({ example: 'rome', description: 'Supported city slug.' })
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @ApiProperty({ example: 'rome', description: 'Any city name or slug worldwide.' })
+  @IsString()
+  @MinLength(2)
   city!: string;
 
   @ApiProperty({ enum: ['SHORT_STAY', 'STUDENT_HOUSING', 'LONG_TERM'] })

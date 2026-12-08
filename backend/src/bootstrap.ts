@@ -76,15 +76,17 @@ export async function createCasovaApp(): Promise<INestApplication> {
   app.enableShutdownHooks();
 
   const openApiConfig = new DocumentBuilder()
-    .setTitle('Casova Relocation & Travel API')
+    .setTitle('Casova Global Travel & Relocation API')
     .setDescription(
-      'Multi-source flights, student housing, hotels, quotes, bookings, roommates, and arrival services across IT, FR, and GB.',
+      'Multi-source worldwide flights, hotels, student housing, quotes, bookings, roommates, and arrival services covering Egypt, GCC Gulf, Europe, and global destinations.',
     )
     .setVersion('1')
     .addBearerAuth()
     .build();
-  const document = SwaggerModule.createDocument(app, openApiConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  if (!process.env.VERCEL) {
+    const document = SwaggerModule.createDocument(app, openApiConfig);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   return app;
 }
