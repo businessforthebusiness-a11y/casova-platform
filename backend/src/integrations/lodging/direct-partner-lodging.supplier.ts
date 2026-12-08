@@ -1,0 +1,189 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
+import type {
+  LodgingBookingCommand,
+  LodgingBookingResult,
+  LodgingSearchCommand,
+  LodgingSupplierPort,
+  NormalizedStayOffer,
+} from '../lodging-supplier.port.js';
+import { plusMinutesIso } from '../money-utils.js';
+
+@Injectable()
+export class DirectPartnerLodgingSupplier implements LodgingSupplierPort {
+  readonly id = 'casova_verified_partners';
+  private readonly logger = new Logger(DirectPartnerLodgingSupplier.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  isEnabled(): boolean {
+    return this.prisma.isConfigured();
+  }
+
+  async search(
+    command: LodgingSearchCommand,
+  ): Promise<NormalizedStayOffer[]> {
+    if (!this.isEnabled()) return [];
+    const city = CITY_BY_SLUG[command.city];
+    if (!city) return [];
+
+    try {
+      const listings = await this.prisma.partnerListing.findMany({
+        where: {
+          market: command.market,
+          city: command.city,
+          stayType: command.stayType,
+          active: true,
+        },
+        take: 25,
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      const nights = Math.max(
+        1,
+        Math.round(
+          (Date.parse(`${command.checkOut}T00:00:00Z`) -
+            Date.parse(`${command.checkIn}T00:00:00Z`)) /
+            86_400_000,
+        ),
+      );
+      const months = Math.max(1, Math.round((nights / 30) * 10) / 10);
+      const now = new Date();
+
+      return listings.map((listing) => {
+        const baseMinor =
+          listing.nightlyRateMinor !== null
+            ? listing.nightlyRateMinor * BigInt(nights)
+            : listing.monthlyRentMinor !== null
+              ? BigInt(Math.round(Number(listing.monthlyRentMinor) * months))
+              : 0n;
+
+        const upfrontMoveInMinor =
+          listing.monthlyRentMinor !== null
+            ? listing.monthlyRentMinor +
+              listing.depositMinor +
+              listing.mandatoryFeesMinor
+            : baseMinor + listing.mandatoryFeesMinor;
+
+        const distCenter =
+          listing.lat !== null && listing.lon !== null
+            ? haversineKm(listing.lat, listing.lon, city.lat, city.lon)
+            : undefined;
+        const distUni =
+          listing.lat !== null &&
+          listing.lon !== null &&
+          command.universityLat !== undefined &&
+          command.universityLon !== undefined
+            ? haversineKm(
+                listing.lat,
+                listing.lon,
+                command.universityLat,
+                command.universityLon,
+              )
+            : undefined;
+
+        return {
+          supplier: this.id,
+          supplierOfferId: listing.id,
+          sourceKind: 'PARTNER_DIRECT',
+          bookingMode: listing.instantBook
+            ? 'DIRECT_IN_APP'
+            : 'REQUEST_APPROVAL',
+          pricingAvailable: baseMinor > 0n,
+          checkedAt: (listing.verifiedAt ?? listing.updatedAt).toISOString(),
+          expiresAt: plusMinutesIso(now, 60),
+          supplierBaseMinor: baseMinor,
+          currency: listing.currency,
+          mandatoryFeesMinor: listing.mandatoryFeesMinor,
+          depositMinor:
+            listing.depositMinor > 0n ? listing.depositMinor : undefined,
+          monthlyRentMinor: listing.monthlyRentMinor ?? undefined,
+          upfrontMoveInMinor,
+          propertyName: listing.title,
+          propertyType: listing.propertyType,
+          area: listing.area ?? city.nameEn,
+          address: listing.address ?? undefined,
+          lat: listing.lat ?? undefined,
+          lon: listing.lon ?? undefined,
+          distanceToCenterKm: distCenter,
+          distanceToUniversityKm: distUni,
+          rating: listing.verifiedAt ? 8.8 : 8.0,
+          billsIncluded: listing.billsIncluded,
+          cancellable: listing.cancellable,
+          cancellationPolicy:
+            listing.cancellationPolicy ??
+            'Verified Casova partner policy shown prior to commitment',
+          roomDescription: listing.description ?? undefined,
+          amenities: Array.isArray(listing.amenitiesJson)
+            ? (listing.amenitiesJson as string[])
+            : [],
+          photos: Array.isArray(listing.photosJson)
+            ? (listing.photosJson as string[])
+            : [],
+          cancellationTerms: {
+            listingId: listing.id,
+            instantBook: listing.instantBook,
+          },
+          displaySnapshot: {
+            sourceLabel: 'Casova Verified Partner',
+          },
+        };
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Partner listing query skipped: ${(error as Error).message}`,
+      );
+      return [];
+    }
+  }
+
+  async reprice(supplierOfferId: string): Promise<NormalizedStayOffer> {
+    const listing = await this.prisma.partnerListing.findUnique({
+      where: { id: supplierOfferId },
+    });
+    if (!listing || !listing.active) {
+      throw new Error('PARTNER_LISTING_NOT_FOUND');
+    }
+    const baseMinor =
+      listing.nightlyRateMinor ?? listing.monthlyRentMinor ?? 0n;
+    const now = new Date();
+    return {
+      supplier: this.id,
+      supplierOfferId: listing.id,
+      sourceKind: 'PARTNER_DIRECT',
+      bookingMode: listing.instantBook ? 'DIRECT_IN_APP' : 'REQUEST_APPROVAL',
+      pricingAvailable: baseMinor > 0n,
+      checkedAt: now.toISOString(),
+      expiresAt: plusMinutesIso(now, 30),
+      supplierBaseMinor: baseMinor,
+      currency: listing.currency,
+      mandatoryFeesMinor: listing.mandatoryFeesMinor,
+      depositMinor: listing.depositMinor,
+      monthlyRentMinor: listing.monthlyRentMinor ?? undefined,
+      propertyName: listing.title,
+      cancellationTerms: { listingId: listing.id },
+      displaySnapshot: { sourceLabel: 'Casova Verified Partner' },
+    };
+  }
+
+  createBooking(command: LodgingBookingCommand): Promise<LodgingBookingResult> {
+    return Promise.resolve({
+      supplierReference: `PRT-${command.immutableClientReference.slice(0, 12)}`,
+      status: 'PROCESSING',
+      documentIds: [],
+    });
+  }
+
+  getBookingByClientReference(): Promise<LodgingBookingResult | null> {
+    return Promise.resolve(null);
+  }
+
+  cancelBooking(supplierReference: string): Promise<LodgingBookingResult> {
+    return Promise.resolve({
+      supplierReference,
+      status: 'CONFIRMED',
+      documentIds: [],
+    });
+  }
+}

@@ -1,0 +1,25 @@
+name: student_relocation_app
+description: "Casova — Multi-market travel, student housing, hotels, and relocation super-app for Italy, France, and the United Kingdom."
+publish_to: 'none'
+version: 1.0.0+2
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

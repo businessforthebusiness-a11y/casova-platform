@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Casova | Student housing, hotels and flights in Italy, France and the UK</title>
+  <meta name="description" content="Compare real student housing, hotels and flights across 24 cities in Italy, France and the United Kingdom with transparent total pricing." />
+  <meta property="og:title" content="Casova | Move across Europe with total price clarity" />
+  <meta property="og:description" content="Multi-source flight, hotel and official student housing discovery across Italy, France and the UK." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E7C73'/><path d='M16 7l7 6v11h-5v-6h-4v6H9V13l7-6z' fill='%23FFFFFF'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #000000;
+      --surface-1: #181818;
+      --surface-2: #1F1F1F;
+      --surface-3: #272727;
+      --border: #313131;
+      --text: #FFFFFF;
+      --muted: #A3A3A3;
+      --accent: #0E7C73;
+      --accent-soft: #133A37;
+      --amber: #F2B94B;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); font-family: 'Manrope', sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; background: var(--accent); color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 100; }
+    .skip-link:focus { left: 16px; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    /* Floating Nav */
+    .nav-wrap { position: sticky; top: 16px; z-index: 50; display: flex; justify-content: center; padding: 0 16px; }
+    nav.topbar {
+      display: flex; align-items: center; gap: 24px; padding: 8px 12px 8px 20px;
+      background: rgba(24, 24, 24, 0.82); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 9999px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; }
+    .nav-links { display: flex; align-items: center; gap: 20px; font-size: 14px; font-weight: 500; color: var(--muted); }
+    .nav-links a:hover, .nav-links a:focus-visible { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 8px 16px; border-radius: 9999px; border: 1px solid transparent;
+      font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: transform 300ms var(--ease), background-color 300ms var(--ease), opacity 300ms var(--ease);
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #129186; }
+    .btn-ghost { background: var(--surface-2); color: #fff; border-color: var(--border); }
+    .btn-ghost:hover { background: var(--surface-3); }
+    /* Typography styles per B1 */
+    .heading-1 {
+      font-size: 60px; line-height: 60px; font-weight: 600; letter-spacing: -0.03em;
+      max-width: 680px; margin: 0 auto; text-wrap: balance;
+      background: linear-gradient(90deg, #FFFFFF 0%, #9B9B9B 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .heading-3 { font-size: 36px; line-height: 40px; font-weight: 600; margin: 0; text-wrap: balance; }
+    .heading-5 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0; }
+    .body-3 { font-size: 16px; line-height: 24px; font-weight: 400; color: var(--muted); text-wrap: pretty; }
+    .caption-3 { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber); }
+    /* Sections */
+    .hero { padding: 80px 0 64px; text-align: center; }
+    .hero-sub { max-width: 680px; margin: 24px auto 32px; font-size: 18px; line-height: 28px; color: var(--muted); text-wrap: pretty; }
+    .proof-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px; background: var(--surface-1); border: 1px solid var(--border); font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+    .search-shell {
+      margin: 48px auto 0; max-width: 960px; background: var(--surface-1);
+      border: 1px solid var(--border); border-radius: 24px; padding: 24px; text-align: left;
+    }
+    .controls-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+    select, input {
+      width: 100%; height: 42px; padding: 0 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      font-family: inherit; font-size: 14px;
+    }
+    select:focus, input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+    .tier-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .tier-btn { padding: 6px 14px; border-radius: 9999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+    .tier-btn.active { background: var(--accent-soft); color: #fff; border-color: var(--accent); }
+    .results-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+    .offer-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+    .offer-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .offer-price { font-size: 20px; font-weight: 600; color: #5EEAD4; white-space: nowrap; }
+    .section { padding: 80px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 32px; }
+    .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 20px; padding: 24px; }
+    .tagline-section { padding: 96px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .tagline-copy { max-width: 680px; margin: 0 auto; font-size: 36px; line-height: 44px; font-weight: 600; text-wrap: balance; }
+    .tagline-word { color: rgba(255, 255, 255, 0.28); transition: color 500ms var(--ease); }
+    .tagline-word.lit { color: #FFFFFF; }
+    .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+    .faq-item { background: var(--surface-1); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+    .faq-q { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+    footer { padding: 48px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+    .reveal { opacity: 0; transform: translateY(32px); transition: opacity 700ms var(--ease), transform 700ms var(--ease); }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+    @media (prefers-reduced-motion: reduce) {
+      .tagline-word { color: #FFFFFF !important; transition: none; }
+      .reveal { opacity: 1 !important; transform: none !important; transition: none; }
+    }
+    @media (max-width: 900px) {
+      .controls-grid, .results-grid, .grid-3, .faq-list { grid-template-columns: 1fr; }
+      .heading-1 { font-size: 36px; line-height: 40px; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to content</a>
+  <div class="nav-wrap">
+    <nav class="topbar" aria-label="Primary navigation">
+      <a href="#top" class="brand">
+        <svg width="24" height="24" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+          <path d="M216,115.54V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V160a8,8,0,0,0-8-8H120a8,8,0,0,0-8,8v48a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V115.54a16,16,0,0,1,5.31-11.89l72-64.8a16,16,0,0,1,21.38,0l72,64.8A16,16,0,0,1,216,115.54Z" fill="#0E7C73"/>
+        </svg>
+        <span>Casova</span>
+      </a>
+      <div class="nav-links">
+        <a href="#search-portal">Live Search</a>
+        <a href="#benefits">Benefits</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <a href="#search-portal" class="btn btn-primary">Search stays now</a>
+    </nav>
+  </div>
+
+  <main id="main-content">
+    <section id="top" class="hero container">
+      <div class="proof-pill">
+        <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+          <path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/>
+        </svg>
+        <span>24 cities across Italy, France and the United Kingdom</span>
+      </div>
+      <h1 class="heading-1">Move across Europe with full price clarity</h1>
+      <p class="hero-sub">
+        Compare real student residences, hotels and multi source flights in Italy, France and the UK with upfront deposits, baggage and ECB exchange rates shown before you commit.
+      </p>
+      <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+        <a href="#search-portal" class="btn btn-primary">Explore live housing &amp; rates</a>
+        <a href="/app/" class="btn btn-ghost">Launch Casova Web App</a>
+      </div>
+
+      <div id="search-portal" class="search-shell">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div>
+            <span class="caption-3">Live Multi Source Portal</span>
+            <h2 class="heading-5" style="margin-top:4px;">Search real student housing &amp; stays</h2>
+          </div>
+          <div id="fx-badge" style="font-size:13px; color:var(--muted);">Loading live ECB rate…</div>
+        </div>
+        <div class="controls-grid">
+          <label class="field">
+            Country
+            <select id="market-select">
+              <option value="FR" selected>France (EUR)</option>
+              <option value="IT">Italy (EUR)</option>
+              <option value="GB">United Kingdom (GBP)</option>
+            </select>
+          </label>
+          <label class="field">
+            City
+            <select id="city-select"></select>
+          </label>
+          <label class="field">
+            Stay Category
+            <select id="stay-select">
+              <option value="STUDENT_HOUSING" selected>Student Residences</option>
+              <option value="SHORT_STAY">Hotels &amp; Short Stay</option>
+              <option value="LONG_TERM">Long Term Rental</option>
+            </select>
+          </label>
+          <label class="field">
+            Currency
+            <select id="currency-select">
+              <option value="EUR" selected>EUR</option>
+              <option value="GBP">GBP</option>
+            </select>
+          </label>
+          <div style="display:flex; align-items:flex-end;">
+            <button id="search-btn" class="btn btn-primary" style="width:100%; height:42px;">Search live offers</button>
+          </div>
+        </div>
+        <div id="tier-bar" class="tier-bar" style="display:none;">
+          <button class="tier-btn active" data-tier="cheapest">Cheapest</button>
+          <button class="tier-btn" data-tier="bestValue">Best Value</button>
+          <button class="tier-btn" data-tier="goodDeals">Good Deals</button>
+          <button class="tier-btn" data-tier="premium">Premium</button>
+          <button class="tier-btn" data-tier="highestPriced">Highest Priced</button>
+        </div>
+        <div id="search-status" class="body-3" style="margin-top:16px;"></div>
+        <div id="results-grid" class="results-grid"></div>
+      </div>
+    </section>
+
+    <section id="benefits" class="section container reveal">
+      <span class="caption-3">Why Casova</span>
+      <h2 class="heading-3" style="margin-top:8px;">Built for international students and relocating adults</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3 class="heading-5">True upfront move cost</h3>
+          <p class="body-3">Every apartment or residence displays monthly rent, security deposit, mandatory fees and first month upfront total side by side.</p>
+        </article>
+        <article class="card">
+          <h3 class="heading-5">Five honest price tiers</h3>
+          <p class="body-3">Switch instantly between Cheapest, Best Value, Good Deals, Premium and Luxury without hidden sponsored boosting.</p>
+        </article>
+        <article class="card">
+          <h3 class="heading-5">Multi source aggregation</h3>
+          <p class="body-3">Combines French CROUS official residences, OpenStreetMap hospitality directories, Duffel, Kiwi, LiteAPI and verified landlords.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="tagline-section container" aria-label="Product promise">
+      <p id="tagline-reveal" class="tagline-copy">
+        Your flight, your room near campus and your arrival essentials belong in one transparent timeline with zero surprise fees at checkout.
+      </p>
+    </section>
+
+    <section id="how-it-works" class="section container reveal">
+      <span class="caption-3">How It Works</span>
+      <h2 class="heading-3" style="margin-top:8px;">Three steps from landing to keys</h2>
+      <div class="grid-3">
+        <article class="card">
+          <span class="caption-3">Step 01</span>
+          <h3 class="heading-5" style="margin-top:8px;">Pick your city &amp; campus</h3>
+          <p class="body-3">Choose among 24 cities across Italy, France and the UK, check live weather and ECB exchange rates and link your university.</p>
+        </article>
+        <article class="card">
+          <span class="caption-3">Step 02</span>
+          <h3 class="heading-5" style="margin-top:8px;">Compare every source</h3>
+          <p class="body-3">Inspect real CROUS public residences, verified partners, directory properties and multi source flights sorted by total cost.</p>
+        </article>
+        <article class="card">
+          <span class="caption-3">Step 03</span>
+          <h3 class="heading-5" style="margin-top:8px;">Lock quote &amp; track arrival</h3>
+          <p class="body-3">Reprice in real time on the server, authorize payment safely with idempotency protection and track tickets and housing requests.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="faq" class="section container reveal">
+      <span class="caption-3">FAQ</span>
+      <h2 class="heading-3" style="margin-top:8px;">Common questions answered clearly</h2>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3 class="faq-q">Which countries and languages does Casova cover?</h3>
+          <p class="body-3">Italy, France and the United Kingdom across 24 major cities with full English, French and Italian localization.</p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">Where do student housing prices come from?</h3>
+          <p class="body-3">French residences pull live data from the official MESR CROUS open API, paired with OpenStreetMap verified directories and partner portals.</p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">How does Casova prevent duplicate charges?</h3>
+          <p class="body-3">Every booking requires a unique Idempotency Key backed by PostgreSQL transactions and an outbox worker that reconciles timeouts before retrying.</p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">Are luggage and security deposits hidden?</h3>
+          <p class="body-3">No. Mandatory fees, baggage inclusions, security deposits and upfront totals are calculated and displayed upfront.</p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">Can I search as a guest before creating an account?</h3>
+          <p class="body-3">Yes. Searching flights, stays, universities and roommate compatibility stays open to guests; sign in only when saving or booking.</p>
+        </div>
+        <div class="faq-item">
+          <h3 class="faq-q">How can landlords or travel suppliers connect?</h3>
+          <p class="body-3">Landlords publish verified rooms via the partner listings API while flight and hotel networks connect through Duffel, Kiwi and LiteAPI adapters.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>© 2026 Casova Platform. Built for Italy, France and the United Kingdom.</div>
+      <div style="display:flex; gap:20px;">
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms of Service</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const API_BASE = (window.CASOVA_API_BASE || 'https://casova-edge-gateway.hassan-issa.workers.dev/api/v1').replace(/\/$/, '');
+    const CITIES = {
+      FR: ['paris', 'lyon', 'marseille', 'toulouse', 'lille', 'bordeaux', 'nice', 'strasbourg'],
+      IT: ['rome', 'milan', 'bologna', 'turin', 'florence', 'naples', 'padua', 'bolzano'],
+      GB: ['london', 'manchester', 'birmingham', 'edinburgh', 'bristol', 'leeds', 'glasgow', 'oxford']
+    };
+    const marketEl = document.getElementById('market-select');
+    const cityEl = document.getElementById('city-select');
+    const currencyEl = document.getElementById('currency-select');
+    const stayEl = document.getElementById('stay-select');
+    const statusEl = document.getElementById('search-status');
+    const gridEl = document.getElementById('results-grid');
+    const tierBar = document.getElementById('tier-bar');
+    let latestData = null;
+    let activeTier = 'cheapest';
+
+    function populateCities() {
+      const m = marketEl.value;
+      cityEl.innerHTML = CITIES[m].map(c => `<option value="${c}">${c[0].toUpperCase() + c.slice(1)}</option>`).join('');
+      currencyEl.value = m === 'GB' ? 'GBP' : 'EUR';
+    }
+    marketEl.addEventListener('change', populateCities);
+    populateCities();
+
+    async function loadFx() {
+      try {
+        const res = await fetch(API_BASE + '/catalog/fx');
+        const json = await res.json();
+        if (json.snapshot?.rates?.GBP) {
+          document.getElementById('fx-badge').textContent = `ECB Live: 1 EUR = ${json.snapshot.rates.GBP} GBP`;
+        }
+      } catch {
+        document.getElementById('fx-badge').textContent = 'Multi currency live';
+      }
+    }
+    loadFx();
+
+    function formatMoney(minorStr, curr) {
+      const n = Number(minorStr || 0);
+      return `${curr} ${(n / 100).toFixed(2)}`;
+    }
+
+    function renderResults() {
+      if (!latestData) return;
+      const offers = latestData.offers || [];
+      const dir = latestData.directoryOffers || [];
+      const byId = Object.fromEntries(offers.map(o => [o.id, o]));
+      const ids = (latestData.rankings && latestData.rankings[activeTier]) || [];
+      const list = ids.map(id => byId[id]).filter(Boolean);
+
+      statusEl.textContent = `${offers.length} priced offers and ${dir.length} directory properties verified.`;
+      const cards = list.slice(0, 12).map(o => `
+        <article class="offer-card">
+          <div class="offer-top">
+            <div>
+              <strong>${o.propertyName}</strong>
+              <div style="font-size:13px; color:var(--muted); margin-top:4px;">${o.area || ''} · ${o.supplier}</div>
+            </div>
+            <div class="offer-price">${formatMoney(o.totalAmountMinor, o.currency)}</div>
+          </div>
+          <div style="font-size:13px; color:var(--muted); margin-top:8px;">
+            ${o.monthlyRentMinor ? `Monthly: ${formatMoney(o.monthlyRentMinor, o.currency)} · ` : ''}
+            ${o.depositMinor ? `Deposit: ${formatMoney(o.depositMinor, o.currency)} · ` : ''}
+            ${o.roomDescription || ''}
+          </div>
+        </article>
+      `);
+      const dirCards = dir.slice(0, 8).map(o => `
+        <article class="offer-card">
+          <div class="offer-top">
+            <div>
+              <strong>${o.propertyName}</strong>
+              <div style="font-size:13px; color:var(--muted); margin-top:4px;">${o.area || ''} · ${o.supplier}</div>
+            </div>
+            <div class="offer-price" style="color:var(--amber);">Open Directory</div>
+          </div>
+          <div style="font-size:13px; color:var(--muted); margin-top:8px;">${o.address || o.roomDescription || 'Verified location'}</div>
+        </article>
+      `);
+      gridEl.innerHTML = [...cards, ...dirCards].join('');
+    }
+
+    tierBar.addEventListener('click', e => {
+      if (!e.target.dataset.tier) return;
+      activeTier = e.target.dataset.tier;
+      for (const b of tierBar.querySelectorAll('.tier-btn')) b.classList.toggle('active', b.dataset.tier === activeTier);
+      renderResults();
+    });
+
+    document.getElementById('search-btn').addEventListener('click', async () => {
+      statusEl.textContent = 'Querying multi source providers…';
+      gridEl.innerHTML = '';
+      try {
+        const res = await fetch(API_BASE + '/housing/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            market: marketEl.value,
+            city: cityEl.value,
+            stayType: stayEl.value,
+            checkIn: '2027-09-01',
+            checkOut: '2027-10-01',
+            guests: 1,
+            currency: currencyEl.value
+          })
+        });
+        latestData = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = latestData.message || 'No live offers available yet for this filter.';
+          tierBar.style.display = 'none';
+          return;
+        }
+        tierBar.style.display = (latestData.offers || []).length ? 'flex' : 'none';
+        renderResults();
+      } catch {
+        statusEl.textContent = 'Could not reach Casova edge gateway right now.';
+      }
+    });
+
+    // Tagline word-by-word reveal per B11
+    const taglineEl = document.getElementById('tagline-reveal');
+    const words = taglineEl.textContent.trim().split(/\s+/);
+    taglineEl.innerHTML = words.map(w => `<span class="tagline-word">${w}</span>`).join(' ');
+    const wordSpans = Array.from(taglineEl.querySelectorAll('.tagline-word'));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const updateTagline = () => {
+        const rect = taglineEl.getBoundingClientRect();
+        const vh = window.innerHeight;
+        const progress = Math.min(1, Math.max(0, (vh * 0.8 - rect.top) / (rect.height + vh * 0.25)));
+        const litCount = Math.floor(progress * wordSpans.length);
+        wordSpans.forEach((span, i) => span.classList.toggle('lit', i <= litCount));
+      };
+      let rafPending = false;
+      window.addEventListener('scroll', () => {
+        if (!rafPending) {
+          rafPending = true;
+          requestAnimationFrame(() => { updateTagline(); rafPending = false; });
+        }
+      }, { passive: true });
+      updateTagline();
+    }
+
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); obs.unobserve(entry.target); } });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+  </script>
+</body>
+</html>
