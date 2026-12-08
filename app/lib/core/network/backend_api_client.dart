@@ -56,6 +56,7 @@ class BackendApiClient implements TravelSearchApi {
 
   Future<ApiResponse> readiness() => _get('health/ready');
   Future<ApiResponse> liveHealth() => _get('health/live');
+  Future<ApiResponse> listMarkets() => _get('catalog/markets');
   Future<ApiResponse> fxRates() => _get('catalog/fx');
   Future<ApiResponse> weather(String city) => _get('catalog/weather/$city');
   Future<ApiResponse> universities({String? market, String? city, String? q}) {
@@ -83,8 +84,11 @@ class BackendApiClient implements TravelSearchApi {
   ) => _post('bookings', body, extraHeaders: {'Idempotency-Key': idempotencyKey});
   Future<ApiResponse> listBookings() => _get('bookings');
   Future<ApiResponse> getTicket(String ref) => _get('bookings/$ref/ticket');
+  Future<ApiResponse> getInvoice(String ref) => _get('bookings/$ref/invoice');
   Future<ApiResponse> syncBookingPayment(String ref) =>
       _post('bookings/$ref/sync-payment', {});
+  Future<ApiResponse> createPartnerListing(Map<String, Object?> body) =>
+      _post('partners/listings', body);
   Future<ApiResponse> cancelBooking(String ref) =>
       _post('bookings/$ref/cancel', {});
   Future<ApiResponse> listFavorites() => _get('favorites');

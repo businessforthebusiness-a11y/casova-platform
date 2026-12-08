@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { CITY_BY_SLUG } from '../catalog/market-catalog.js';
+import { CacheCoalescer } from '../common/cache-coalescer.js';
 import type { BackendEnvironment } from '../config/environment.js';
 import {
   LODGING_SUPPLIERS,
@@ -31,6 +32,8 @@ import { HousingSearchDto } from './housing-search.dto.js';
 
 @Injectable()
 export class HousingService {
+  private readonly coalescer = new CacheCoalescer<Record<string, unknown>>(180);
+
   constructor(
     @Inject(LODGING_SUPPLIERS)
     private readonly suppliers: readonly LodgingSupplierPort[],
@@ -90,7 +93,12 @@ export class HousingService {
     };
 
     try {
-      const batch = await searchAcrossProviders({
+      const cacheKey = CacheCoalescer.keyFromObject('housing', query);
+      return await this.coalescer.getOrCompute(
+        cacheKey,
+        (res) => (res['partial'] === true ? 30_000 : 120_000),
+        async () => {
+          const batch = await searchAcrossProviders({
         providers: this.suppliers,
         command,
         currency: query.currency,
@@ -242,10 +250,12 @@ export class HousingService {
             dealMetrics.get(stayOfferId(offer)),
           ),
         ),
-        directoryOffers: directoryOffers.map((offer) =>
-          toStayOfferResponse(offer, 0),
-        ),
-      };
+            directoryOffers: directoryOffers.map((offer) =>
+              toStayOfferResponse(offer, 0),
+            ),
+          };
+        },
+      );
     } catch (error) {
       if (error instanceof SupplierSearchUnavailableError) {
         const notConfigured = error.code === 'SUPPLIERS_NOT_CONFIGURED';

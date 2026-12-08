@@ -24,7 +24,7 @@ export class PrismaService
       connectionString,
       connectionTimeoutMillis: 5_000,
       idleTimeoutMillis: 30_000,
-      max: 10,
+      max: process.env.VERCEL ? 5 : 10,
     });
     super({ adapter });
     this.environment = config.get<BackendEnvironment['NODE_ENV']>('NODE_ENV');

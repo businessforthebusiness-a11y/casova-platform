@@ -43,6 +43,7 @@ class _HousingScreenState extends State<HousingScreen> {
   DateTime? _checkOut;
   bool _billsIncludedOnly = false;
   bool _cancellableOnly = false;
+  int? _maxBudgetMajor;
   bool _isSearching = false;
   ApiResponse? _searchResponse;
   List<Map<String, dynamic>> _roommates = const [];
@@ -136,6 +137,7 @@ class _HousingScreenState extends State<HousingScreen> {
       'checkOut': _dateForApi(_checkOut!),
       'guests': 1,
       'currency': widget.currencyCode,
+      if (_maxBudgetMajor != null) 'maxBudgetMinor': _maxBudgetMajor! * 100,
       if (_billsIncludedOnly) 'billsIncludedOnly': true,
       if (_cancellableOnly) 'cancellableOnly': true,
       if (widget.universityLat != null) 'universityLat': widget.universityLat,
@@ -241,6 +243,171 @@ class _HousingScreenState extends State<HousingScreen> {
     await _loadRoommates();
   }
 
+  Future<void> _sendRoommateIntro(String receiverProfileId, String alias) async {
+    final api = widget.api;
+    if (api is! BackendApiClient || api.authToken == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in from Account tab to send a roommate intro.'),
+        ),
+      );
+      return;
+    }
+    final msgCtrl = TextEditingController(
+      text: 'Hi $alias, moving to ${widget.destinationKey ?? widget.marketCode} soon — would you like to connect about shared housing?',
+    );
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Introduce yourself to $alias'),
+        content: TextField(
+          controller: msgCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Private intro message',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Send intro'),
+          ),
+        ],
+      ),
+    );
+    if (send != true || !mounted) return;
+    final res = await api.sendRoommateIntro({
+      'receiverProfileId': receiverProfileId,
+      'message': msgCtrl.text.trim(),
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.isSuccess
+              ? 'Intro sent privately to $alias!'
+              : (res.message ?? 'Could not send intro.'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPartnerListingForm() async {
+    final api = widget.api;
+    if (api is! BackendApiClient || api.authToken == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in from Account tab to publish a room listing.'),
+        ),
+      );
+      return;
+    }
+    final titleCtrl = TextEditingController();
+    final areaCtrl = TextEditingController();
+    final priceCtrl = TextEditingController(text: '680');
+    var instantBook = true;
+    var billsIncluded = true;
+
+    final submit = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDlg) => AlertDialog(
+          title: const Text('Publish Verified Room / Stay'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Property / Room title',
+                    hintText: 'Bright private studio near university',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: areaCtrl,
+                  decoration: const InputDecoration(labelText: 'District / Area'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: priceCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: _type == _HousingType.short
+                        ? 'Nightly rate (${widget.currencyCode})'
+                        : 'Monthly rent (${widget.currencyCode})',
+                  ),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: billsIncluded,
+                  onChanged: (v) => setDlg(() => billsIncluded = v ?? false),
+                  title: const Text('Bills & Wi-Fi included'),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: instantBook,
+                  onChanged: (v) => setDlg(() => instantBook = v ?? false),
+                  title: const Text('Enable instant Visa checkout'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Publish live'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (submit != true || !mounted) return;
+    final major = int.tryParse(priceCtrl.text.trim()) ?? 680;
+    final minor = (major > 0 ? major : 680) * 100;
+    final isShort = _type == _HousingType.short;
+    final res = await api.createPartnerListing({
+      'market': widget.marketCode,
+      'city': widget.destinationKey ??
+          (widget.marketCode == 'FR'
+              ? 'paris'
+              : widget.marketCode == 'GB'
+                  ? 'london'
+                  : 'rome'),
+      'stayType': _stayTypeCode(_type),
+      'title': titleCtrl.text.trim().isEmpty
+          ? 'Verified Student Studio'
+          : titleCtrl.text.trim(),
+      'propertyType': isShort ? 'HOTEL_ROOM' : 'STUDIO',
+      if (areaCtrl.text.trim().isNotEmpty) 'area': areaCtrl.text.trim(),
+      'currency': widget.currencyCode,
+      if (isShort) 'nightlyRateMinor': minor else 'monthlyRentMinor': minor,
+      'depositMinor': isShort ? 0 : minor,
+      'billsIncluded': billsIncluded,
+      'instantBook': instantBook,
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.isSuccess
+              ? 'Published! Your listing is now live in Casova search.'
+              : (res.message ?? 'Could not publish listing.'),
+        ),
+      ),
+    );
+  }
+
   String _responseMessage(AppStrings strings, ApiResponse response) =>
       switch (response.code) {
         'BACKEND_UNREACHABLE' => strings.text('backend_unreachable'),
@@ -338,6 +505,18 @@ class _HousingScreenState extends State<HousingScreen> {
                           const SizedBox(height: 6),
                           Text('${p['bio']}'),
                         ],
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.tonalIcon(
+                            onPressed: () => _sendRoommateIntro(
+                              '${p['id']}',
+                              '${p['displayAlias']}',
+                            ),
+                            icon: const Icon(Icons.waving_hand_outlined, size: 16),
+                            label: const Text('Send private intro'),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -442,6 +621,7 @@ class _HousingScreenState extends State<HousingScreen> {
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
+              runSpacing: 6,
               children: [
                 FilterChip(
                   label: Text(strings.text('bills_included')),
@@ -453,15 +633,35 @@ class _HousingScreenState extends State<HousingScreen> {
                   selected: _cancellableOnly,
                   onSelected: (v) => setState(() => _cancellableOnly = v),
                 ),
+                for (final cap in const [null, 500, 900, 1500])
+                  ChoiceChip(
+                    label: Text(
+                      cap == null ? 'Any budget' : '≤ ${widget.currencyCode} $cap',
+                    ),
+                    selected: _maxBudgetMajor == cap,
+                    onSelected: (_) => setState(() => _maxBudgetMajor = cap),
+                  ),
               ],
             ),
-            const SizedBox(height: 14),
-            PrimaryActionButton(
-              label: _isSearching
-                  ? strings.text('searching')
-                  : strings.text('search_stays'),
-              icon: Icons.search_rounded,
-              onPressed: _isSearching ? null : () => _search(strings),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: PrimaryActionButton(
+                    label: _isSearching
+                        ? strings.text('searching')
+                        : strings.text('search_stays'),
+                    icon: Icons.search_rounded,
+                    onPressed: _isSearching ? null : () => _search(strings),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Publish verified room / landlord',
+                  onPressed: _openPartnerListingForm,
+                  icon: const Icon(Icons.add_home_work_outlined),
+                ),
+              ],
             ),
             if (_searchResponse case final response?) ...[
               const SizedBox(height: 16),

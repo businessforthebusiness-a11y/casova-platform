@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -332,69 +333,141 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
     String checkoutUrl,
   ) async {
     var verifying = false;
+    var confirmedStatus = 'AWAITING_PAYMENT';
+    var paymentStatus = 'REQUIRES_ACTION';
+    var ticketStatus = 'PENDING';
+    String? pnr;
+    Map<String, dynamic>? invoiceData;
+    Timer? pollTimer;
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Complete Visa / Card Payment'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Booking Reference: $reference'),
-              const SizedBox(height: 8),
-              const Text(
-                'Finish entering your Visa or Mastercard details in the secure Stripe Checkout window, then tap below to verify payment and issue your ticket/voucher.',
-              ),
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          pollTimer ??= Timer.periodic(const Duration(seconds: 2), (_) async {
+            if (verifying || confirmedStatus == 'CONFIRMED') return;
+            final res = await widget.api.syncBookingPayment(reference);
+            if (!context.mounted) return;
+            final nextBooking = '${res.body['bookingStatus'] ?? confirmedStatus}';
+            final nextPay = '${res.body['paymentStatus'] ?? paymentStatus}';
+            final nextTicket = '${res.body['ticketStatus'] ?? ticketStatus}';
+            final nextPnr = res.body['supplierReference'] as String?;
+            if (nextBooking == 'CONFIRMED' && invoiceData == null) {
+              final invRes = await widget.api.getInvoice(reference);
+              if (invRes.isSuccess) invoiceData = invRes.body;
+            }
+            if (!context.mounted) return;
+            setDialogState(() {
+              confirmedStatus = nextBooking;
+              paymentStatus = nextPay;
+              ticketStatus = nextTicket;
+              if (nextPnr != null) pnr = nextPnr;
+            });
+            if (nextBooking == 'CONFIRMED' || nextBooking == 'FAILED') {
+              pollTimer?.cancel();
+            }
+          });
+
+          final isConfirmed = confirmedStatus == 'CONFIRMED';
+          return AlertDialog(
+            title: Text(
+              isConfirmed
+                  ? 'Confirmed · Ticket & Invoice Ready'
+                  : 'Complete Visa / Card Payment',
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Booking Reference: $reference'),
+                const SizedBox(height: 6),
+                Text(
+                  'Status: $confirmedStatus · Payment: $paymentStatus',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: isConfirmed ? AppColors.emerald : AppColors.teal,
+                  ),
+                ),
+                if (pnr != null) ...[
+                  const SizedBox(height: 4),
+                  Text('PNR / Confirmation: $pnr',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                ],
+                const SizedBox(height: 8),
+                if (isConfirmed && invoiceData != null) ...[
+                  Text('Invoice: ${invoiceData!['invoiceNumber']}'),
+                  Text('Total Paid: ${invoiceData!['formattedTotal']}'),
+                  const Text(
+                    'E-Ticket and official receipt are saved in your Trips tab.',
+                  ),
+                ] else
+                  const Text(
+                    'Finish your Visa / Mastercard checkout in the opened tab — Casova automatically detects payment, reserves your ticket, and generates your receipt in seconds.',
+                  ),
+              ],
+            ),
+            actions: [
+              if (!isConfirmed) ...[
+                TextButton(
+                  onPressed:
+                      verifying ? null : () => _openExternalUrl(checkoutUrl),
+                  child: const Text('Re-open Payment'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    pollTimer?.cancel();
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text('Check Trips'),
+                ),
+                FilledButton(
+                  onPressed: verifying
+                      ? null
+                      : () async {
+                          setDialogState(() => verifying = true);
+                          final syncRes =
+                              await widget.api.syncBookingPayment(reference);
+                          if (syncRes.body['bookingStatus'] == 'CONFIRMED') {
+                            final invRes =
+                                await widget.api.getInvoice(reference);
+                            if (invRes.isSuccess) invoiceData = invRes.body;
+                          }
+                          if (!context.mounted) return;
+                          setDialogState(() {
+                            verifying = false;
+                            confirmedStatus =
+                                '${syncRes.body['bookingStatus'] ?? confirmedStatus}';
+                            paymentStatus =
+                                '${syncRes.body['paymentStatus'] ?? paymentStatus}';
+                            ticketStatus =
+                                '${syncRes.body['ticketStatus'] ?? ticketStatus}';
+                            pnr = syncRes.body['supplierReference'] as String?;
+                          });
+                        },
+                  child: verifying
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Sync Now'),
+                ),
+              ] else
+                FilledButton.icon(
+                  onPressed: () {
+                    pollTimer?.cancel();
+                    Navigator.of(context).pop();
+                  },
+                  icon: const Icon(Icons.check_circle_outline_rounded),
+                  label: const Text('Done · View in Trips'),
+                ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: verifying ? null : () => _openExternalUrl(checkoutUrl),
-              child: const Text('Re-open Payment Page'),
-            ),
-            TextButton(
-              onPressed: verifying ? null : () => Navigator.of(context).pop(),
-              child: const Text('Later (Check Trips)'),
-            ),
-            FilledButton(
-              onPressed: verifying
-                  ? null
-                  : () async {
-                      setDialogState(() => verifying = true);
-                      final syncRes = await widget.api.syncBookingPayment(reference);
-                      if (!context.mounted) return;
-                      setDialogState(() => verifying = false);
-                      final status = syncRes.body['bookingStatus'];
-                      final ticket = syncRes.body['ticketStatus'];
-                      if (status == 'CONFIRMED') {
-                        Navigator.of(context).pop();
-                        _showSnack(
-                          'Confirmed! Booking $reference ($ticket) — view ticket in Trips tab.',
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Current status: $status · Payment: ${syncRes.body['paymentStatus']}',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-              child: verifying
-                  ? const SizedBox(
-                      height: 16,
-                      width: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Verify Payment & Issue Ticket'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
+    pollTimer?.cancel();
   }
 
   void _showSnack(String text) {

@@ -326,8 +326,24 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 22),
-          SectionHeading(title: strings.text('your_plan')),
-          const SizedBox(height: 4),
+          SectionHeading(
+            title: strings.text('your_plan'),
+            trailing: Chip(
+              label: Text('${_completionPct()}% ready'),
+              backgroundColor: AppColors.paleTeal,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: _completionPct() / 100,
+              minHeight: 7,
+              backgroundColor: AppColors.line,
+              color: AppColors.teal,
+            ),
+          ),
+          const SizedBox(height: 8),
           Text(
             strings.text('plan_subtitle'),
             style: Theme.of(context).textTheme.bodyMedium,
@@ -392,6 +408,125 @@ class _HomeScreenState extends State<HomeScreen> {
             subtitle: strings.text('local_services_detail'),
             accent: AppColors.paleCoral,
             onTap: () => widget.onNavigate(3),
+          ),
+          const SizedBox(height: 20),
+          _RelocationBudgetCard(
+            marketCode: widget.marketCode,
+            citySlug: widget.destinationKey,
+            fxGbpPerEur: (fxGbp is num) ? fxGbp.toDouble() : null,
+            onSearchStays: () => widget.onNavigate(2),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int _completionPct() {
+    var done = 0;
+    if (widget.destination != null ||
+        widget.completedChecklistIds.contains('step_1')) {
+      done++;
+    }
+    if (widget.completedChecklistIds.contains('step_2')) done++;
+    if (widget.completedChecklistIds.contains('step_3')) done++;
+    if (widget.completedChecklistIds.contains('step_4')) done++;
+    return (done * 25);
+  }
+}
+
+class _RelocationBudgetCard extends StatefulWidget {
+  const _RelocationBudgetCard({
+    required this.marketCode,
+    required this.citySlug,
+    required this.fxGbpPerEur,
+    required this.onSearchStays,
+  });
+
+  final String marketCode;
+  final String? citySlug;
+  final double? fxGbpPerEur;
+  final VoidCallback onSearchStays;
+
+  @override
+  State<_RelocationBudgetCard> createState() => _RelocationBudgetCardState();
+}
+
+class _RelocationBudgetCardState extends State<_RelocationBudgetCard> {
+  int _months = 6;
+  bool _includeArrivalPack = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseMinEur = widget.marketCode == 'FR'
+        ? 540
+        : (widget.marketCode == 'GB' ? 890 : 520);
+    final baseMaxEur = widget.marketCode == 'FR'
+        ? 1120
+        : (widget.marketCode == 'GB' ? 1580 : 1020);
+    final fx = (widget.marketCode == 'GB' && widget.fxGbpPerEur != null)
+        ? widget.fxGbpPerEur!
+        : 1.0;
+    final symbol = widget.marketCode == 'GB' && widget.fxGbpPerEur != null
+        ? 'GBP'
+        : 'EUR';
+    final avgMonthly = (((baseMinEur + baseMaxEur) / 2) * fx).round();
+    final depositEst = (avgMonthly * 1.2).round();
+    final arrivalEst = _includeArrivalPack ? (95 * fx).round() : 0;
+    final moveInEst = avgMonthly + depositEst + arrivalEst;
+    final semesterEst = (avgMonthly * _months) + depositEst + arrivalEst;
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.calculate_outlined, color: AppColors.teal),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Move-in & semester budget planner',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Text(
+                '$symbol $moveInEst upfront',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.teal,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Stay duration: $_months months · Estimated rent $symbol $avgMonthly/mo · Total period: $symbol $semesterEst',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          Slider(
+            value: _months.toDouble(),
+            min: 1,
+            max: 12,
+            divisions: 11,
+            label: '$_months mo',
+            onChanged: (v) => setState(() => _months = v.round()),
+          ),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilterChip(
+                label: const Text('Include eSIM + Airport Transfer'),
+                selected: _includeArrivalPack,
+                onSelected: (v) => setState(() => _includeArrivalPack = v),
+              ),
+              TextButton.icon(
+                onPressed: widget.onSearchStays,
+                icon: const Icon(Icons.search_rounded, size: 16),
+                label: Text('Browse ${widget.citySlug ?? widget.marketCode} stays'),
+              ),
+            ],
           ),
         ],
       ),

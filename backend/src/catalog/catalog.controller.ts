@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Param, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CatalogService } from './catalog.service.js';
 import type { MarketCode } from './market-catalog.js';
@@ -9,12 +9,14 @@ export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
 
   @Get('markets')
+  @Header('Cache-Control', 'public, max-age=86400')
   @ApiOperation({ summary: 'List supported IT, FR, and GB markets and cities.' })
   markets() {
     return { markets: this.catalog.listMarkets() };
   }
 
   @Get('fx')
+  @Header('Cache-Control', 'public, max-age=3600')
   @ApiOperation({ summary: 'Live ECB EUR/GBP/USD exchange rates via Frankfurter.' })
   async fx() {
     const rates = await this.catalog.getFxRates();
@@ -22,6 +24,7 @@ export class CatalogController {
   }
 
   @Get('universities')
+  @Header('Cache-Control', 'public, max-age=43200')
   @ApiOperation({ summary: 'Search live universities in Italy, France, and the UK.' })
   @ApiQuery({ name: 'market', required: false, enum: ['IT', 'FR', 'GB'] })
   @ApiQuery({ name: 'city', required: false })
@@ -43,6 +46,7 @@ export class CatalogController {
   }
 
   @Get('weather/:city')
+  @Header('Cache-Control', 'public, max-age=1800')
   @ApiOperation({ summary: 'Live current weather for a supported relocation city.' })
   async weather(@Param('city') city: string) {
     const data = await this.catalog.getCityWeather(city);

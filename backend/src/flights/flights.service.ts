@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { SUPPORTED_CITIES } from '../catalog/market-catalog.js';
+import { CacheCoalescer } from '../common/cache-coalescer.js';
 import type { BackendEnvironment } from '../config/environment.js';
 import { FlightSearchDto } from './flight-search.dto.js';
 import {
@@ -31,6 +32,8 @@ import {
 
 @Injectable()
 export class FlightsService {
+  private readonly coalescer = new CacheCoalescer<Record<string, unknown>>(180);
+
   constructor(
     @Inject(FLIGHT_SUPPLIERS)
     private readonly suppliers: readonly FlightSupplierPort[],
@@ -98,7 +101,15 @@ export class FlightsService {
     };
 
     try {
-      const batch = await searchAcrossProviders({
+      const cacheKey = CacheCoalescer.keyFromObject('flights', query);
+      return await this.coalescer.getOrCompute(
+        cacheKey,
+        (res) =>
+          Array.isArray(res['offers']) && (res['offers'] as unknown[]).length > 0
+            ? 90_000
+            : 300_000,
+        async () => {
+          const batch = await searchAcrossProviders({
         providers: this.suppliers,
         command,
         currency: query.currency,
@@ -208,10 +219,12 @@ export class FlightsService {
             dealMetrics.get(offerId(offer)),
           ),
         ),
-        directoryOffers: batch.directoryOffers.map((offer) =>
-          toFlightOfferResponse(offer, 0),
-        ),
-      };
+            directoryOffers: batch.directoryOffers.map((offer) =>
+              toFlightOfferResponse(offer, 0),
+            ),
+          };
+        },
+      );
     } catch (error) {
       if (error instanceof SupplierSearchUnavailableError) {
         const notConfigured = error.code === 'SUPPLIERS_NOT_CONFIGURED';

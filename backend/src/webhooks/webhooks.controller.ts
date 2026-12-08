@@ -11,6 +11,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service.js';
 import { assertBookingTransition, assertPaymentTransition } from '../bookings/booking-state-machine.js';
+import { OutboxWorkerService } from '../bookings/outbox-worker.service.js';
 import { assertJournalTransfer } from '../financial/journal-invariants.js';
 import { StripePaymentAdapter } from '../integrations/payments/stripe-payment.adapter.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -28,6 +29,7 @@ export class WebhooksController {
     private readonly prisma: PrismaService,
     private readonly receipts: WebhookReceiptService,
     private readonly audit: AuditService,
+    private readonly outboxWorker: OutboxWorkerService,
   ) {}
 
   @Post('stripe')
@@ -58,6 +60,7 @@ export class WebhooksController {
       return { received: true, persisted: false };
     }
 
+    let triggerBookingId: string | undefined;
     const processed = await this.prisma.$transaction(async (tx) => {
       return this.receipts.processOnce(
         tx,
@@ -137,6 +140,7 @@ export class WebhooksController {
                 payload: { bookingId: booking.id },
               },
             });
+            triggerBookingId = booking.id;
           } else if (verified.paymentStatus === 'CAPTURED') {
             assertJournalTransfer({
               debitAccountCode: 'psp.stripe.clearing',
@@ -182,6 +186,10 @@ export class WebhooksController {
         },
       );
     });
+
+    if (triggerBookingId) {
+      await this.outboxWorker.processBatch(5);
+    }
 
     return { received: true, deduplicated: !processed };
   }

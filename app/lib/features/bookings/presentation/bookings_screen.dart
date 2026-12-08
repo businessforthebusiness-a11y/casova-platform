@@ -235,6 +235,118 @@ class _BookingsScreenState extends State<BookingsScreen> {
     );
   }
 
+  Future<void> _openInvoiceModal(String publicReference) async {
+    setState(() => _loading = true);
+    final res = await widget.api.getInvoice(publicReference);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (!res.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message ?? 'Unable to load invoice.')),
+      );
+      return;
+    }
+
+    final inv = res.body;
+    final customer = inv['customer'] as Map? ?? const {};
+    final payment = inv['payment'] as Map? ?? const {};
+    final lineItems = _listOfMaps(inv['lineItems']);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => SafeArea(
+        child: Container(
+          constraints: const BoxConstraints(maxHeight: 540),
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.receipt_long_rounded, color: AppColors.teal),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${inv['invoiceNumber'] ?? 'Invoice'}',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    Chip(label: Text('${inv['status'] ?? 'PAID'}')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Customer: ${customer['name'] ?? 'Traveler'}'),
+                      Text('Email: ${customer['email'] ?? ''}'),
+                      Text('Booking Ref: ${inv['bookingReference']}'),
+                      if (inv['pnr'] != null) Text('PNR / Conf: ${inv['pnr']}'),
+                      Text('Payment: ${payment['method'] ?? 'Card'}'),
+                      if (payment['transactionReference'] != null)
+                        Text('Txn ID: ${payment['transactionReference']}'),
+                      Text('Issued: ${inv['issuedAt']}'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...lineItems.map(
+                  (li) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SurfaceCard(
+                      child: Row(
+                        children: [
+                          Expanded(child: Text('${li['description']}')),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${li['formattedAmount']}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Total Paid: ${inv['formattedTotal']}',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppColors.teal,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (inv['verificationHash'] != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Verification SHA-256: ${inv['verificationHash']}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+                const SizedBox(height: 14),
+                PrimaryActionButton(
+                  label: 'Done',
+                  icon: Icons.check_rounded,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _cancelBooking(String publicReference) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -460,7 +572,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
                               ),
                             if (status == 'CONFIRMED' ||
                                 b['ticketStatus'] == 'ISSUED' ||
-                                docs.isNotEmpty)
+                                docs.isNotEmpty) ...[
                               FilledButton.icon(
                                 onPressed: () => _openTicketPass(ref),
                                 icon: const Icon(
@@ -468,6 +580,13 @@ class _BookingsScreenState extends State<BookingsScreen> {
                                     size: 16),
                                 label: Text(strings.text('view_eticket')),
                               ),
+                              FilledButton.tonalIcon(
+                                onPressed: () => _openInvoiceModal(ref),
+                                icon: const Icon(Icons.receipt_long_outlined,
+                                    size: 16),
+                                label: Text(strings.text('view_invoice')),
+                              ),
+                            ],
                             if (canCancel)
                               OutlinedButton(
                                 onPressed: () => _cancelBooking(ref),

@@ -17,6 +17,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { QuotesModule } from './quotes/quotes.module.js';
 import { RelocationModule } from './relocation/relocation.module.js';
 import { WebhookReceiptModule } from './webhooks/webhook-receipt.module.js';
+import { WebhooksHttpModule } from './webhooks/webhooks-http.module.js';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { WebhookReceiptModule } from './webhooks/webhook-receipt.module.js';
     IdempotencyModule,
     OutboxModule,
     WebhookReceiptModule,
+    WebhooksHttpModule,
     HealthModule,
     FlightsModule,
     HousingModule,

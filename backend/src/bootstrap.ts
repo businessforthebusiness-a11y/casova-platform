@@ -12,6 +12,7 @@ import {
   type Request,
   type Response,
 } from 'express';
+import compression from 'compression';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import type { BackendEnvironment } from './config/environment.js';
@@ -22,6 +23,7 @@ export async function createCasovaApp(): Promise<INestApplication> {
   const bodyLimit = config.get('REQUEST_BODY_LIMIT_BYTES', { infer: true });
 
   app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(compression({ threshold: 1024 }));
   app.use(
     '/api/v1/webhooks',
     raw({ type: 'application/json', limit: bodyLimit }),

@@ -5,6 +5,11 @@ import {
   assertPaymentTransition,
   assertSupplierTransition,
 } from '../src/bookings/booking-state-machine.js';
+import {
+  buildBookingInvoicePayload,
+  renderBookingInvoiceHtml,
+} from '../src/bookings/invoice-renderer.js';
+import { CacheCoalescer } from '../src/common/cache-coalescer.js';
 import { assertJournalTransfer } from '../src/financial/journal-invariants.js';
 import { parseCrousPricingFromInfos, parseHouseServices } from '../src/integrations/lodging/crous-france-lodging.supplier.js';
 import { decimalToMinorUnits, parseIsoDurationMinutes } from '../src/integrations/money-utils.js';
@@ -149,4 +154,57 @@ void test('calculateAllInTotalMinor folds modest commission seamlessly into pres
   ]);
   assert.equal(deals.get('a')?.dealLabel, 'BEST_BARGAIN');
   assert.equal(deals.get('a')?.savingsPercentVsMedian, 33);
+});
+
+void test('CacheCoalescer deduplicates concurrent calls to protect supplier quotas', async () => {
+  const coalescer = new CacheCoalescer<{ count: number }>(50);
+  let invocations = 0;
+  const key = CacheCoalescer.keyFromObject('flight', { b: 2, a: 1 });
+  const keyReordered = CacheCoalescer.keyFromObject('flight', { a: 1, b: 2 });
+  assert.equal(key, keyReordered);
+
+  const results = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      coalescer.getOrCompute(key, 10_000, async () => {
+        invocations++;
+        await new Promise((r) => setTimeout(r, 15));
+        return { count: invocations };
+      }),
+    ),
+  );
+  assert.equal(invocations, 1);
+  assert.ok(results.every((r) => r.count === 1));
+});
+
+void test('buildBookingInvoicePayload generates clean customer receipt without exposing commission', () => {
+  const now = new Date('2026-12-08T10:00:00Z');
+  const invoice = buildBookingInvoicePayload({
+    publicReference: 'CSV-ABC123',
+    productType: 'FLIGHT',
+    supplier: 'duffel_flights',
+    supplierReference: 'PNR99Z',
+    bookingStatus: 'CONFIRMED',
+    paymentStatus: 'CAPTURED',
+    currency: 'EUR',
+    totalMinor: 18599n,
+    createdAt: now,
+    updatedAt: now,
+    customerEmail: 'student@example.com',
+    customerName: 'Marco Rossi',
+    travellers: [{ givenName: 'Marco', familyName: 'Rossi' }],
+    itinerary: {},
+    paymentAttempt: {
+      provider: 'stripe',
+      providerPaymentId: 'pi_3abc',
+      capturedAt: now,
+      authorizedAt: now,
+    },
+  });
+  assert.equal(invoice.invoiceNumber, 'INV-CSV-ABC123');
+  assert.equal(invoice.status, 'PAID');
+  assert.equal(invoice.formattedTotal, 'EUR 185.99');
+  const html = renderBookingInvoiceHtml(invoice);
+  assert.ok(html.includes('INV-CSV-ABC123'));
+  assert.ok(!html.toLowerCase().includes('commission'));
+  assert.ok(!JSON.stringify(invoice).includes('platformFeeMinor'));
 });

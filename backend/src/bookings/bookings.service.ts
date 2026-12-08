@@ -24,6 +24,7 @@ import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertBookingTransition } from './booking-state-machine.js';
 import type { CreateBookingDto } from './create-booking.dto.js';
+import { buildBookingInvoicePayload, renderBookingInvoiceHtml } from './invoice-renderer.js';
 import { OutboxWorkerService } from './outbox-worker.service.js';
 
 @Injectable()
@@ -382,6 +383,47 @@ export class BookingsService {
       })),
       issuedAt: booking.updatedAt.toISOString(),
     };
+  }
+
+  async getInvoice(principal: Principal, publicReference: string, format?: string) {
+    if (!this.prisma.isConfigured()) {
+      throw new ServiceUnavailableException({ code: 'DATABASE_NOT_CONFIGURED' });
+    }
+    const booking = await this.prisma.booking.findFirst({
+      where: {
+        publicReference,
+        user: { identitySub: principal.subject },
+      },
+      include: {
+        user: { select: { email: true, displayName: true } },
+        paymentAttempts: { orderBy: { createdAt: 'desc' }, take: 1 },
+        quote: { select: { resultSnapshot: true } },
+      },
+    });
+    if (!booking) {
+      throw new NotFoundException({ code: 'BOOKING_NOT_FOUND' });
+    }
+    const payload = buildBookingInvoicePayload({
+      publicReference: booking.publicReference,
+      productType: booking.productType,
+      supplier: booking.supplier,
+      supplierReference: booking.supplierReference,
+      bookingStatus: booking.bookingStatus,
+      paymentStatus: booking.paymentStatus,
+      currency: booking.currency,
+      totalMinor: booking.totalMinor,
+      createdAt: booking.createdAt,
+      updatedAt: booking.updatedAt,
+      customerEmail: booking.user.email,
+      customerName: booking.user.displayName,
+      travellers: booking.travellersSummary,
+      itinerary: (booking.quote.resultSnapshot as Record<string, unknown>) ?? {},
+      paymentAttempt: booking.paymentAttempts[0] ?? null,
+    });
+    if (format === 'html') {
+      return { html: renderBookingInvoiceHtml(payload) };
+    }
+    return payload;
   }
 
   async cancel(principal: Principal, publicReference: string) {
