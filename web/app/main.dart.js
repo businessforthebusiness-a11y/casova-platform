@@ -29497,7 +29497,8 @@ a6l:function a6l(a){this.a=a},
 aV6(a){if(typeof a=="string")return a
 if(t.j.b(a))return J.jy(a,t.N).bR(0,"\n")
 return null},
-aV5(){return A.fI("http://127.0.0.1:3000/api/v1/",0,null)},
+aV5(){var s=A.fI("https://casova-edge-gateway.businessforthebusiness.workers.dev/api/v1/",0,null)
+return s},
 aG5(a){if(a.gea()!=="https"&&a.gea()!=="http")throw A.i(A.fi(a,"baseUri","Must use HTTP or HTTPS."))
 if(B.c.ls(a.geP(),"/"))return a
 return a.a0B(a.geP()+"/")},
@@ -99768,7 +99769,7 @@ var $async$$0=A.P(function(a,b){if(a===1)return A.L(b,r)
 for(;;)switch(s){case 0:m=p.b
 l=p.c
 s=3
-return A.E(m.a.f.BY(B.c.dT(l.a.a),p.d.a.a,p.a.a,"AIzaSyB_5Lu40gv3F_cULJVNSowM2XTEdUrtgSQ"),$async$$0)
+return A.E(m.a.f.BY(B.c.dT(l.a.a),p.d.a.a,p.a.a,"AIzaSyCSzQiuL-OgbWNGesTAbFZq9uWzw1--ck4"),$async$$0)
 case 3:k=b
 j=p.e
 if(j.e==null){s=1
