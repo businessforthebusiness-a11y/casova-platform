@@ -8,6 +8,11 @@ import {
   type CityDescriptor,
   type MarketCode,
 } from './market-catalog.js';
+import {
+  GLOBAL_AIRPORT_BY_IATA,
+  nearestWorldwideAirport,
+  searchWorldwideAirports,
+} from './global-airports.js';
 
 export interface UniversityItem {
   id: string;
@@ -252,7 +257,7 @@ export class CatalogService {
     }
 
     const upper = normalized.toUpperCase();
-    const airportMatch = AIRPORT_DIRECTORY[upper];
+    const airportMatch = GLOBAL_AIRPORT_BY_IATA[upper] ?? AIRPORT_DIRECTORY[upper];
     if (airportMatch) {
       return {
         slug: airportMatch.citySlug,
@@ -263,6 +268,24 @@ export class CatalogService {
         lon: airportMatch.lon,
         primaryAirport: airportMatch.iata,
         nearbyAirports: airportMatch.nearbyAirports,
+      };
+    }
+
+    const directAirport = searchWorldwideAirports(normalized)[0];
+    if (
+      directAirport &&
+      (directAirport.city.toLowerCase() === normalized.toLowerCase() ||
+        directAirport.cityAr?.includes(normalized))
+    ) {
+      return {
+        slug: directAirport.city.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        name: directAirport.city,
+        countryCode: directAirport.countryCode,
+        currency: directAirport.currency,
+        lat: directAirport.lat,
+        lon: directAirport.lon,
+        primaryAirport: directAirport.iata,
+        nearbyAirports: directAirport.nearbyAirports ?? [directAirport.iata],
       };
     }
 
@@ -301,6 +324,7 @@ export class CatalogService {
             marketHint ??
             'WW'
           ).toUpperCase();
+          const nearest = nearestWorldwideAirport(lat, lon);
           const resolved: ResolvedPlace = {
             slug,
             name: hit.address?.city ?? hit.address?.town ?? hit.name ?? normalized,
@@ -308,7 +332,8 @@ export class CatalogService {
             currency: currencyForCountry(cc),
             lat,
             lon,
-            nearbyAirports: [],
+            primaryAirport: nearest.iata,
+            nearbyAirports: nearest.nearbyAirports ?? [nearest.iata],
           };
           this.placeCache.set(cacheKey, {
             expiresAt: Date.now() + 24 * 60 * 60_000,
@@ -368,8 +393,20 @@ export class CatalogService {
   }
 
   async searchPlaces(query: string): Promise<ResolvedPlace[]> {
-    const q = query.trim().toLowerCase();
-    const localMatches = GLOBAL_HUB_CITIES.filter(
+    const raw = query.trim();
+    const q = raw.toLowerCase();
+    const airportMatches = searchWorldwideAirports(raw).map<ResolvedPlace>((a) => ({
+      slug: a.city.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name: `${a.city} · ${a.countryEn}`,
+      countryCode: a.countryCode,
+      currency: a.currency,
+      lat: a.lat,
+      lon: a.lon,
+      primaryAirport: a.iata,
+      nearbyAirports: a.nearbyAirports ?? [a.iata],
+    }));
+
+    const hubMatches = GLOBAL_HUB_CITIES.filter(
       (c) =>
         !q ||
         c.nameEn.toLowerCase().includes(q) ||
@@ -389,20 +426,29 @@ export class CatalogService {
       relocationGuideUrl: c.relocationGuideUrl,
     }));
 
-    if (!q || localMatches.length >= 6) {
-      return localMatches.slice(0, 15);
+    const combined: ResolvedPlace[] = [];
+    const seen = new Set<string>();
+    for (const item of [...airportMatches, ...hubMatches]) {
+      const key = `${item.primaryAirport ?? ''}:${item.slug}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combined.push(item);
+    }
+
+    if (!q || combined.length >= 6) {
+      return combined.slice(0, 20);
     }
 
     const dynamic = await this.resolveCityLocation(query);
     if (
       dynamic &&
-      !localMatches.some(
+      !combined.some(
         (m) => m.name.toLowerCase() === dynamic.name.toLowerCase(),
       )
     ) {
-      return [...localMatches, dynamic].slice(0, 15);
+      return [...combined, dynamic].slice(0, 20);
     }
-    return localMatches;
+    return combined;
   }
 
   async getFxRates(): Promise<FxRatesSnapshot | null> {

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { GLOBAL_AIRPORT_BY_IATA } from '../../catalog/global-airports.js';
 import {
-  AIRPORT_DIRECTORY,
   type AirportDescriptor,
   haversineKm,
 } from '../../catalog/market-catalog.js';
@@ -64,8 +64,8 @@ export class FlightMetaDirectorySupplier implements FlightSupplierPort {
     const destination = command.destination.trim().toUpperCase();
     const cabin = command.cabinClass ?? 'ECONOMY';
 
-    const originDesc = AIRPORT_DIRECTORY[origin];
-    const destDesc = AIRPORT_DIRECTORY[destination];
+    const originDesc = GLOBAL_AIRPORT_BY_IATA[origin];
+    const destDesc = GLOBAL_AIRPORT_BY_IATA[destination];
     const intel = this.computeRouteIntel(origin, destination, originDesc, destDesc);
     const portals = this.buildGlobalPortals(
       command,
@@ -205,7 +205,7 @@ export class FlightMetaDirectorySupplier implements FlightSupplierPort {
   ): string | undefined {
     if (!desc) return undefined;
     for (const candidate of desc.nearbyAirports) {
-      if (candidate !== code && AIRPORT_DIRECTORY[candidate]?.budgetHub) {
+      if (candidate !== code && GLOBAL_AIRPORT_BY_IATA[candidate]?.budgetHub) {
         return candidate;
       }
     }

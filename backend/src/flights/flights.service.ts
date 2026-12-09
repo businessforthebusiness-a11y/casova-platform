@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../catalog/catalog.service.js';
+import { GLOBAL_AIRPORT_BY_IATA } from '../catalog/global-airports.js';
 import {
-  AIRPORT_DIRECTORY,
   haversineKm,
   SUPPORTED_CITIES,
 } from '../catalog/market-catalog.js';
@@ -258,7 +258,7 @@ export class FlightsService {
 
 function nearbyAirportsFor(iata: string): readonly string[] {
   const upper = iata.trim().toUpperCase();
-  const dir = AIRPORT_DIRECTORY[upper];
+  const dir = GLOBAL_AIRPORT_BY_IATA[upper];
   if (dir) return dir.nearbyAirports;
   const city = SUPPORTED_CITIES.find(
     (c) => c.primaryAirport === upper || c.nearbyAirports.includes(upper),
@@ -267,8 +267,8 @@ function nearbyAirportsFor(iata: string): readonly string[] {
 }
 
 function buildRouteIntelligence(origin: string, destination: string) {
-  const orig = AIRPORT_DIRECTORY[origin.trim().toUpperCase()];
-  const dest = AIRPORT_DIRECTORY[destination.trim().toUpperCase()];
+  const orig = GLOBAL_AIRPORT_BY_IATA[origin.trim().toUpperCase()];
+  const dest = GLOBAL_AIRPORT_BY_IATA[destination.trim().toUpperCase()];
   const distanceKm =
     orig && dest ? Math.round(haversineKm(orig.lat, orig.lon, dest.lat, dest.lon)) : null;
   const estimatedDirectMinutes =
@@ -281,7 +281,7 @@ function buildRouteIntelligence(origin: string, destination: string) {
   const budgetAirports = [
     ...new Set(
       [...originAirports, ...destinationAirports].filter(
-        (code) => AIRPORT_DIRECTORY[code]?.budgetHub === true,
+        (code) => GLOBAL_AIRPORT_BY_IATA[code]?.budgetHub === true,
       ),
     ),
   ];
