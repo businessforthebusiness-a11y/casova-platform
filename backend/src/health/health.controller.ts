@@ -5,7 +5,7 @@ import {
   HealthCheckService,
   PrismaHealthIndicator,
 } from '@nestjs/terminus';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle } from '../common/guards/rate-limit.guard.js';
 import type { BackendEnvironment } from '../config/environment.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
