@@ -1,4 +1,4 @@
-package com.example.student_relocation_app
+package app.casova.relocation
 
 import io.flutter.embedding.android.FlutterActivity
 
