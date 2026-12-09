@@ -11,14 +11,16 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
-import { SUPPORTED_CITY_SLUGS } from '../catalog/market-catalog.js';
 
 export class UpsertPlanDto {
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  market!: string;
 
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   city!: string;
 
   @IsOptional()
@@ -41,8 +43,8 @@ export class UpsertPlanDto {
   monthlyBudgetMinor?: number;
 
   @IsOptional()
-  @IsIn(['EUR', 'GBP'])
-  currency?: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  currency?: string;
 
   @IsOptional()
   @IsArray()
@@ -80,8 +82,8 @@ export class CreateFavoriteDto {
   @MaxLength(80)
   city?: string;
 
-  @IsIn(['EUR', 'GBP'])
-  currency!: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
 
   @IsInt()
   @Min(0)
@@ -99,8 +101,8 @@ export class CreatePriceAlertDto {
   @IsIn(['FLIGHT', 'STAY'])
   kind!: 'FLIGHT' | 'STAY';
 
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  market!: string;
 
   @IsOptional()
   @Matches(/^[A-Z]{3}$/)
@@ -111,7 +113,9 @@ export class CreatePriceAlertDto {
   destination?: string;
 
   @IsOptional()
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   city?: string;
 
   @IsOptional()
@@ -122,8 +126,8 @@ export class CreatePriceAlertDto {
   @Min(100)
   targetMaxMinor!: number;
 
-  @IsIn(['EUR', 'GBP'])
-  currency!: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
 }
 
 export class CreateHousingInquiryDto {
@@ -139,7 +143,9 @@ export class CreateHousingInquiryDto {
   @MaxLength(200)
   propertyName!: string;
 
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   city!: string;
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
@@ -153,8 +159,8 @@ export class CreateHousingInquiryDto {
   @Max(12)
   guests = 1;
 
-  @IsIn(['EUR', 'GBP'])
-  currency!: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
 
   @IsInt()
   @Min(0)
@@ -172,10 +178,12 @@ export class CreateHousingInquiryDto {
 }
 
 export class CreatePartnerListingDto {
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  market!: string;
 
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   city!: string;
 
   @IsIn(['SHORT_STAY', 'STUDENT_HOUSING', 'LONG_TERM'])
@@ -207,8 +215,8 @@ export class CreatePartnerListingDto {
   @IsNumber()
   lon?: number;
 
-  @IsIn(['EUR', 'GBP'])
-  currency!: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
 
   @IsOptional()
   @IsInt()
@@ -266,10 +274,12 @@ export class UpsertRoommateProfileDto {
   @MaxLength(80)
   displayAlias!: string;
 
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  market!: string;
 
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   city!: string;
 
   @IsOptional()
@@ -281,8 +291,8 @@ export class UpsertRoommateProfileDto {
   @Min(10_000)
   monthlyBudgetMinor!: number;
 
-  @IsIn(['EUR', 'GBP'])
-  currency!: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
 
   @Matches(/^\d{4}-\d{2}$/)
   moveInMonth!: string;
@@ -329,10 +339,12 @@ export class CreateServiceOrderDto {
   ])
   serviceCode!: string;
 
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  market!: string;
 
-  @IsIn([...SUPPORTED_CITY_SLUGS])
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   city!: string;
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
@@ -349,8 +361,8 @@ export class CreateSupportTicketDto {
   @MaxLength(200)
   subject!: string;
 
-  @IsIn(['IT', 'FR', 'GB'])
-  market!: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  market!: string;
 
   @IsOptional()
   @IsString()

@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { ExecutionContext } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { Reflector } from '@nestjs/core';
+import type { BackendEnvironment } from '../src/config/environment.js';
 import {
   assertBookingTransition,
   assertPaymentTransition,
@@ -16,6 +20,7 @@ import {
 } from '../src/catalog/market-catalog.js';
 import { CatalogService } from '../src/catalog/catalog.service.js';
 import { CacheCoalescer } from '../src/common/cache-coalescer.js';
+import { RateLimitGuard } from '../src/common/guards/rate-limit.guard.js';
 import { assertJournalTransfer } from '../src/financial/journal-invariants.js';
 import { FlightMetaDirectorySupplier } from '../src/integrations/flights/flight-meta-directory.supplier.js';
 import { parseCrousPricingFromInfos, parseHouseServices } from '../src/integrations/lodging/crous-france-lodging.supplier.js';
@@ -273,4 +278,30 @@ void test('Global catalog covers MENA/global hubs and resolves places locally', 
   const catalog = new CatalogService();
   const cairoMatches = await catalog.searchPlaces('cairo');
   assert.ok(cairoMatches.some((p) => p.slug === 'cairo' && p.primaryAirport === 'CAI'));
+});
+
+void test('RateLimitGuard throttles abusive bursts while allowing skipped health checks', () => {
+  let skipFlag = false;
+  const reflector = {
+    getAllAndOverride: () => skipFlag,
+  } as unknown as Reflector;
+  const config = {
+    get: (key: string) => (key === 'THROTTLE_TTL_MS' ? 60_000 : 2),
+  } as unknown as ConfigService<BackendEnvironment, true>;
+
+  const guard = new RateLimitGuard(reflector, config);
+  const ctx = {
+    getHandler: () => ({}),
+    getClass: () => ({}),
+    switchToHttp: () => ({
+      getRequest: () => ({ headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }, ip: '127.0.0.1' }),
+    }),
+  } as unknown as ExecutionContext;
+
+  assert.equal(guard.canActivate(ctx), true);
+  assert.equal(guard.canActivate(ctx), true);
+  assert.throws(() => guard.canActivate(ctx), /Too many requests/);
+
+  skipFlag = true;
+  assert.equal(guard.canActivate(ctx), true);
 });

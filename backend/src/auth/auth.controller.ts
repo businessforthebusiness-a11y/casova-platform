@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { AccessTokenGuard } from './access-token.guard.js';
 import { AuthService } from './auth.service.js';
 import { CurrentPrincipal } from './current-principal.decorator.js';
@@ -22,12 +22,12 @@ export class UpdateProfileDto {
   locale?: 'en' | 'fr' | 'it';
 
   @IsOptional()
-  @IsIn(['IT', 'FR', 'GB'])
-  homeMarket?: 'IT' | 'FR' | 'GB';
+  @Matches(/^[A-Z]{2}$/)
+  homeMarket?: string;
 
   @IsOptional()
-  @IsIn(['EUR', 'GBP'])
-  preferredCurrency?: 'EUR' | 'GBP';
+  @Matches(/^[A-Z]{3}$/)
+  preferredCurrency?: string;
 
   @IsOptional()
   @IsString()

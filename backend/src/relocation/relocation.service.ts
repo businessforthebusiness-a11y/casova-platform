@@ -24,7 +24,7 @@ import type {
 
 export interface ArrivalServiceDefinition {
   code: string;
-  markets: readonly ('IT' | 'FR' | 'GB')[];
+  markets: readonly string[];
   titleEn: string;
   titleFr: string;
   titleIt: string;
@@ -38,24 +38,24 @@ export interface ArrivalServiceDefinition {
 const ARRIVAL_SERVICE_CATALOG: readonly ArrivalServiceDefinition[] = [
   {
     code: 'AIRPORT_TRANSFER',
-    markets: ['IT', 'FR', 'GB'],
+    markets: ['GLOBAL', 'WW', 'EG', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'IT', 'FR', 'GB'],
     titleEn: 'Private Airport Pickup',
     titleFr: 'Transfert Aéroport Privé',
     titleIt: 'Trasferimento Privato Aeroporto',
     description:
-      'Fixed-rate pickup from FCO/MXP/CDG/LYS/LHR/MAN directly to your residence or hotel.',
+      'Fixed-rate pickup from CAI/SPX/DXB/RUH/DOH/KWI/MCT/FCO/CDG/LHR directly to your hotel or residence.',
     currency: 'EUR',
     feeMinor: 4900,
     providerType: 'Licensed local fleet partner (scheduled on confirmation)',
   },
   {
     code: 'ESIM_EU_UK',
-    markets: ['IT', 'FR', 'GB'],
-    titleEn: 'Arrival eSIM Data Pack (30GB)',
-    titleFr: 'Pack eSIM Arrivée (30 Go)',
-    titleIt: 'eSIM Arrivo UE/UK (30 GB)',
+    markets: ['GLOBAL', 'WW', 'EG', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'IT', 'FR', 'GB'],
+    titleEn: 'Global Arrival eSIM Data Pack (30GB)',
+    titleFr: 'Pack eSIM International Arrivée (30 Go)',
+    titleIt: 'eSIM Arrivo Globale (30 GB)',
     description:
-      'Instant activation upon landing across Italy, France, and the UK with EU roaming.',
+      'Instant mobile data activation upon landing across Egypt, GCC, Europe, and global hubs.',
     currency: 'EUR',
     feeMinor: 1900,
     providerType: 'Digital telecom partner',
@@ -88,7 +88,7 @@ const ARRIVAL_SERVICE_CATALOG: readonly ArrivalServiceDefinition[] = [
   },
   {
     code: 'CLEANING',
-    markets: ['IT', 'FR', 'GB'],
+    markets: ['GLOBAL', 'WW', 'EG', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'IT', 'FR', 'GB'],
     titleEn: 'Move-In Deep Clean & Bedding Kit',
     titleFr: 'Ménage d’Entrée & Kit Literie',
     titleIt: 'Pulizia Ingresso & Kit Biancheria',
@@ -99,12 +99,12 @@ const ARRIVAL_SERVICE_CATALOG: readonly ArrivalServiceDefinition[] = [
   },
   {
     code: 'INSURANCE',
-    markets: ['IT', 'FR', 'GB'],
-    titleEn: 'Student Health & Tenant Liability Info',
-    titleFr: 'Assurance Habitation & Santé Étudiant',
-    titleIt: 'Assicurazione Sanitaria & Casa',
+    markets: ['GLOBAL', 'WW', 'EG', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'IT', 'FR', 'GB'],
+    titleEn: 'Travel & Student Health Coverage Info',
+    titleFr: 'Assurance Voyage & Santé Étudiant',
+    titleIt: 'Assicurazione Viaggio & Salute',
     description:
-      'Compare mandatory tenant liability (France) and student health coverage options.',
+      'Compare travel medical, cancellation, and student tenant coverage options.',
     currency: 'EUR',
     feeMinor: 0,
     providerType: 'Guided comparison & checklist',
@@ -554,8 +554,8 @@ export class RelocationService {
 
   listServiceCatalog(market?: string) {
     const filtered = market
-      ? ARRIVAL_SERVICE_CATALOG.filter((s) =>
-          s.markets.includes(market as 'IT' | 'FR' | 'GB'),
+      ? ARRIVAL_SERVICE_CATALOG.filter(
+          (s) => s.markets.includes('GLOBAL') || s.markets.includes(market),
         )
       : ARRIVAL_SERVICE_CATALOG;
     return { services: filtered };

@@ -52,8 +52,8 @@ export class AuthService {
       displayName?: string;
       phone?: string;
       locale?: 'en' | 'fr' | 'it';
-      homeMarket?: 'IT' | 'FR' | 'GB';
-      preferredCurrency?: 'EUR' | 'GBP';
+      homeMarket?: string;
+      preferredCurrency?: string;
       fcmToken?: string;
     },
   ) {
