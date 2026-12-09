@@ -156,9 +156,26 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
   }
 
   Future<void> _openExternalUrl(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      if (mounted) {
+        _showSnack(AppStrings.of(context).text('cannot_open_link'));
+      }
+      return;
+    }
+    for (final mode in const [
+      LaunchMode.inAppBrowserView,
+      LaunchMode.externalApplication,
+      LaunchMode.platformDefault,
+    ]) {
+      try {
+        final ok = await launchUrl(uri, mode: mode);
+        if (ok) return;
+      } catch (_) {}
+    }
+    if (mounted) {
+      _showSnack(AppStrings.of(context).text('cannot_open_link'));
+    }
   }
 
   Future<void> _submitInquiry() async {

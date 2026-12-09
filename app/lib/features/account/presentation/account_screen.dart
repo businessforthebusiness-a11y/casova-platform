@@ -75,6 +75,11 @@ class _AccountScreenState extends State<AccountScreen> {
             Icons.language_rounded,
           ),
           _SelectionOption(
+            const Locale('ar'),
+            strings.text('arabic'),
+            Icons.translate_rounded,
+          ),
+          _SelectionOption(
             const Locale('fr'),
             strings.text('french'),
             Icons.language_rounded,
@@ -971,6 +976,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   String _languageName(AppStrings strings) =>
       switch (widget.locale.languageCode) {
+        'ar' => strings.text('arabic'),
         'fr' => strings.text('french'),
         'it' => strings.text('italian'),
         _ => strings.text('english'),

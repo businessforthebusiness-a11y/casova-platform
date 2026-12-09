@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/network/backend_api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion_widgets.dart';
 import '../../../core/widgets/offer_results_panel.dart';
 import '../../../core/widgets/product_widgets.dart';
 
@@ -38,9 +39,10 @@ class HousingScreen extends StatefulWidget {
 
 class _HousingScreenState extends State<HousingScreen> {
   bool _roommateMode = false;
-  _HousingType _type = _HousingType.student;
-  DateTime? _checkIn;
-  DateTime? _checkOut;
+  late _HousingType _type;
+  late DateTime _checkIn;
+  late DateTime _checkOut;
+  bool _showFilters = false;
   bool _billsIncludedOnly = false;
   bool _cancellableOnly = false;
   int? _maxBudgetMajor;
@@ -49,11 +51,27 @@ class _HousingScreenState extends State<HousingScreen> {
   List<Map<String, dynamic>> _roommates = const [];
 
   @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _checkIn = now.add(const Duration(days: 7));
+    _checkOut = now.add(const Duration(days: 14));
+    _type = widget.marketCode == 'FR'
+        ? _HousingType.student
+        : _HousingType.short;
+  }
+
+  @override
   void didUpdateWidget(covariant HousingScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.marketCode != widget.marketCode ||
         oldWidget.destinationKey != widget.destinationKey) {
       _searchResponse = null;
+      if (oldWidget.marketCode != widget.marketCode) {
+        _type = widget.marketCode == 'FR'
+            ? _HousingType.student
+            : _HousingType.short;
+      }
       if (_roommateMode) unawaited(_loadRoommates());
     }
   }
@@ -87,14 +105,12 @@ class _HousingScreenState extends State<HousingScreen> {
 
   Future<void> _pickDate({required bool isCheckOut}) async {
     final now = DateTime.now();
-    final minimum = isCheckOut && _checkIn != null
-        ? _checkIn!.add(const Duration(days: 1))
-        : now;
+    final minimum = isCheckOut ? _checkIn.add(const Duration(days: 1)) : now;
     final current = isCheckOut ? _checkOut : _checkIn;
-    final initial = current ?? minimum.add(const Duration(days: 7));
+    final initial = current.isBefore(minimum) ? minimum : current;
     final date = await showDatePicker(
       context: context,
-      initialDate: initial.isBefore(minimum) ? minimum : initial,
+      initialDate: initial,
       firstDate: minimum,
       lastDate: DateTime(now.year + 2),
       helpText: AppStrings.of(context).text('choose_date'),
@@ -105,36 +121,28 @@ class _HousingScreenState extends State<HousingScreen> {
         _checkOut = date;
       } else {
         _checkIn = date;
-        if (_checkOut != null && !_checkOut!.isAfter(date)) _checkOut = null;
+        if (!_checkOut.isAfter(date)) {
+          _checkOut = date.add(const Duration(days: 7));
+        }
       }
       _searchResponse = null;
     });
   }
 
   Future<void> _search(AppStrings strings) async {
-    if (widget.destinationKey == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.text('destination_missing'))),
-      );
-      return;
-    }
-    if (_checkIn == null ||
-        _checkOut == null ||
-        !_checkOut!.isAfter(_checkIn!)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.text('dates_required'))));
-      return;
-    }
+    final city = (widget.destinationKey?.trim().isNotEmpty ?? false)
+        ? widget.destinationKey!.trim()
+        : 'cairo';
     setState(() {
       _isSearching = true;
       _searchResponse = null;
     });
     final response = await widget.api.searchHousing({
       'market': widget.marketCode,
-      'city': widget.destinationKey!,
+      'city': city,
       'stayType': _stayTypeCode(_type),
-      'checkIn': _dateForApi(_checkIn!),
-      'checkOut': _dateForApi(_checkOut!),
+      'checkIn': _dateForApi(_checkIn),
+      'checkOut': _dateForApi(_checkOut),
       'guests': 1,
       'currency': widget.currencyCode,
       if (_maxBudgetMajor != null) 'maxBudgetMinor': _maxBudgetMajor! * 100,
@@ -430,9 +438,13 @@ class _HousingScreenState extends State<HousingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ScreenHeading(
-            title: strings.text('housing_title'),
-            subtitle: strings.text('housing_subtitle'),
+          AnimatedFadeSlide(
+            child: HeroHeaderBanner(
+              badge: '🏨 WORLDWIDE HOTELS, HOSTELS & STAYS',
+              title: strings.text('housing_title'),
+              subtitle:
+                  'Compare budget hostels, student dorms, apartments, and 5-star luxury resorts in any city worldwide.',
+            ),
           ),
           const SizedBox(height: 14),
           SegmentedButton<bool>(
@@ -523,14 +535,6 @@ class _HousingScreenState extends State<HousingScreen> {
                 ),
               ),
           ] else ...[
-            if (_searchResponse == null)
-              NoticeCard(
-                title: strings.text('live_housing_unavailable'),
-                message: strings.text('live_housing_detail'),
-                icon: Icons.verified_outlined,
-                color: AppColors.paleTeal,
-              ),
-            const SizedBox(height: 16),
             SectionHeading(title: strings.text('select_city')),
             const SizedBox(height: 8),
             SurfaceCard(
@@ -538,12 +542,28 @@ class _HousingScreenState extends State<HousingScreen> {
               padding: const EdgeInsets.all(15),
               child: Row(
                 children: [
-                  const Icon(Icons.location_city_rounded, color: AppColors.teal),
-                  const SizedBox(width: 11),
+                  const IconTile(
+                    icon: Icons.public_rounded,
+                    background: AppColors.paleTeal,
+                    foreground: AppColors.teal,
+                    size: 42,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      widget.destination ?? strings.text('choose_city'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.destination ?? 'Cairo',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          'Tap to search any city or country worldwide',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.teal,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const Icon(
@@ -553,7 +573,7 @@ class _HousingScreenState extends State<HousingScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             SectionHeading(title: strings.text('stay_dates')),
             const SizedBox(height: 8),
             Row(
@@ -561,10 +581,8 @@ class _HousingScreenState extends State<HousingScreen> {
                 Expanded(
                   child: DestinationField(
                     label: strings.text('check_in'),
-                    value: _checkIn == null
-                        ? null
-                        : MaterialLocalizations.of(context)
-                              .formatMediumDate(_checkIn!),
+                    value: MaterialLocalizations.of(context)
+                        .formatMediumDate(_checkIn),
                     hint: strings.text('choose_date'),
                     icon: Icons.calendar_month_rounded,
                     onTap: () => _pickDate(isCheckOut: false),
@@ -574,10 +592,8 @@ class _HousingScreenState extends State<HousingScreen> {
                 Expanded(
                   child: DestinationField(
                     label: strings.text('check_out'),
-                    value: _checkOut == null
-                        ? null
-                        : MaterialLocalizations.of(context)
-                              .formatMediumDate(_checkOut!),
+                    value: MaterialLocalizations.of(context)
+                        .formatMediumDate(_checkOut),
                     hint: strings.text('choose_date'),
                     icon: Icons.event_available_rounded,
                     onTap: () => _pickDate(isCheckOut: true),
@@ -585,7 +601,7 @@ class _HousingScreenState extends State<HousingScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             ChoiceChipCard(
               icon: _iconFor(_HousingType.short),
               title: _titleFor(strings, _HousingType.short),
@@ -619,29 +635,53 @@ class _HousingScreenState extends State<HousingScreen> {
               }),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
+            Row(
               children: [
-                FilterChip(
-                  label: Text(strings.text('bills_included')),
-                  selected: _billsIncludedOnly,
-                  onSelected: (v) => setState(() => _billsIncludedOnly = v),
-                ),
-                FilterChip(
-                  label: Text(strings.text('cancellable')),
-                  selected: _cancellableOnly,
-                  onSelected: (v) => setState(() => _cancellableOnly = v),
-                ),
-                for (final cap in const [null, 500, 900, 1500])
-                  ChoiceChip(
-                    label: Text(
-                      cap == null ? 'Any budget' : '≤ ${widget.currencyCode} $cap',
-                    ),
-                    selected: _maxBudgetMajor == cap,
-                    onSelected: (_) => setState(() => _maxBudgetMajor = cap),
+                ActionChip(
+                  avatar: Icon(
+                    _showFilters ? Icons.expand_less_rounded : Icons.tune_rounded,
+                    size: 16,
                   ),
+                  label: Text(_showFilters ? 'Hide filters' : 'Filters (optional)'),
+                  onPressed: () => setState(() => _showFilters = !_showFilters),
+                ),
               ],
+            ),
+            AnimatedCrossFade(
+              firstChild: const SizedBox.shrink(),
+              secondChild: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    FilterChip(
+                      label: Text(strings.text('bills_included')),
+                      selected: _billsIncludedOnly,
+                      onSelected: (v) => setState(() => _billsIncludedOnly = v),
+                    ),
+                    FilterChip(
+                      label: Text(strings.text('cancellable')),
+                      selected: _cancellableOnly,
+                      onSelected: (v) => setState(() => _cancellableOnly = v),
+                    ),
+                    for (final cap in const [null, 500, 900, 1500])
+                      ChoiceChip(
+                        label: Text(
+                          cap == null
+                              ? 'Any budget'
+                              : '≤ ${widget.currencyCode} $cap',
+                        ),
+                        selected: _maxBudgetMajor == cap,
+                        onSelected: (_) => setState(() => _maxBudgetMajor = cap),
+                      ),
+                  ],
+                ),
+              ),
+              crossFadeState: _showFilters
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              duration: const Duration(milliseconds: 220),
             ),
             const SizedBox(height: 12),
             Row(
@@ -663,42 +703,52 @@ class _HousingScreenState extends State<HousingScreen> {
                 ),
               ],
             ),
-            if (_searchResponse case final response?) ...[
-              const SizedBox(height: 16),
-              if (response.isSuccess)
-                OfferResultsPanel(
-                  response: response,
-                  kind: OfferSearchKind.stay,
-                  api: apiClient,
-                  citySlug: widget.destinationKey,
-                  checkIn: _checkIn == null ? null : _dateForApi(_checkIn!),
-                  checkOut: _checkOut == null ? null : _dateForApi(_checkOut!),
-                )
-              else ...[
-                NoticeCard(
-                  title:
-                      response.code == 'LODGING_SUPPLIERS_NOT_CONFIGURED' ||
-                          response.code == 'LODGING_SUPPLIERS_UNAVAILABLE'
-                      ? strings.text('supplier_unavailable')
-                      : strings.text('search_failed'),
-                  message: _responseMessage(strings, response),
-                  icon: Icons.info_outline_rounded,
-                  color: AppColors.paleAmber,
-                ),
-                if (_hasProviderStatuses(response)) ...[
-                  const SizedBox(height: 12),
-                  OfferResultsPanel(
-                    response: response,
-                    kind: OfferSearchKind.stay,
-                    api: apiClient,
-                    citySlug: widget.destinationKey,
-                  ),
-                ],
-              ],
-            ],
+            const SizedBox(height: 16),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: _isSearching
+                  ? const SearchResultsSkeleton(key: ValueKey('stay_loading'), itemCount: 3)
+                  : _buildStayResults(strings, apiClient),
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildStayResults(AppStrings strings, BackendApiClient? apiClient) {
+    final response = _searchResponse;
+    if (response == null) return const SizedBox.shrink();
+    if (response.isSuccess) {
+      return OfferResultsPanel(
+        key: const ValueKey('stay_ok'),
+        response: response,
+        kind: OfferSearchKind.stay,
+        api: apiClient,
+        citySlug: widget.destinationKey ?? 'cairo',
+        checkIn: _dateForApi(_checkIn),
+        checkOut: _dateForApi(_checkOut),
+      );
+    }
+    return Column(
+      key: const ValueKey('stay_err'),
+      children: [
+        NoticeCard(
+          title: strings.text('search_failed'),
+          message: _responseMessage(strings, response),
+          icon: Icons.wifi_tethering_error_rounded,
+          color: AppColors.paleAmber,
+        ),
+        if (_hasProviderStatuses(response)) ...[
+          const SizedBox(height: 12),
+          OfferResultsPanel(
+            response: response,
+            kind: OfferSearchKind.stay,
+            api: apiClient,
+            citySlug: widget.destinationKey ?? 'cairo',
+          ),
+        ],
+      ],
     );
   }
 }

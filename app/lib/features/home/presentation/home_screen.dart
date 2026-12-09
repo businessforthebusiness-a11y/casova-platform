@@ -6,6 +6,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/network/backend_api_client.dart';
 import '../../../core/settings/travel_market.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion_widgets.dart';
 import '../../../core/widgets/product_widgets.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -153,6 +154,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final fxUsd = (_fx?['rates'] as Map?)?['USD'];
+    final fxEgp = (_fx?['rates'] as Map?)?['EGP'];
+    final fxAed = (_fx?['rates'] as Map?)?['AED'];
     final fxGbp = (_fx?['rates'] as Map?)?['GBP'];
     final tempC = _weather?['temperatureC'];
 
@@ -160,106 +164,166 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                height: 46,
-                width: 46,
-                decoration: BoxDecoration(
-                  color: AppColors.ink,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.explore_rounded,
-                  color: AppColors.amber,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.text('brand_name'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    Text(
-                      widget.isSignedIn
-                          ? strings.text('signed_in')
-                          : strings.text('guest'),
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                tooltip: strings.text('tab_account'),
-                onPressed: () => widget.onNavigate(4),
-                icon: const Icon(Icons.person_outline_rounded),
-                style: IconButton.styleFrom(backgroundColor: AppColors.surface),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          _WelcomeCard(strings: strings),
-          const SizedBox(height: 18),
-          if (fxGbp != null || tempC != null) ...[
-            Row(
+          AnimatedFadeSlide(
+            child: Row(
               children: [
-                if (tempC != null)
-                  Expanded(
-                    child: SurfaceCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.wb_sunny_outlined, color: AppColors.coral),
-                          const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                strings.text('weather_now'),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              Text(
-                                '$tempC °C',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                Container(
+                  height: 46,
+                  width: 46,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.ink, AppColors.teal],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                if (tempC != null && fxGbp != null) const SizedBox(width: 10),
-                if (fxGbp != null)
-                  Expanded(
-                    child: SurfaceCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.currency_exchange, color: AppColors.teal),
-                          const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                strings.text('fx_rate_label'),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              Text(
-                                '1 EUR = $fxGbp GBP',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ],
-                          ),
-                        ],
+                  child: const Icon(
+                    Icons.explore_rounded,
+                    color: AppColors.amber,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.text('brand_name'),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                    ),
+                      Text(
+                        widget.isSignedIn
+                            ? strings.text('signed_in')
+                            : strings.text('guest'),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
                   ),
+                ),
+                IconButton.filledTonal(
+                  tooltip: strings.text('tab_account'),
+                  onPressed: () => widget.onNavigate(4),
+                  icon: const Icon(Icons.person_outline_rounded),
+                  style: IconButton.styleFrom(backgroundColor: AppColors.surface),
+                ),
               ],
             ),
-            const SizedBox(height: 18),
+          ),
+          const SizedBox(height: 16),
+          AnimatedFadeSlide(
+            delayMs: 60,
+            child: HeroHeaderBanner(
+              badge: '🌍 WORLDWIDE · EGYPT · GULF · EUROPE',
+              title: strings.text('welcome'),
+              subtitle: strings.text('welcome_subtitle'),
+              bottom: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => widget.onNavigate(1),
+                      icon: const Icon(Icons.flight_takeoff_rounded, size: 18),
+                      label: Text(strings.text('tab_flights')),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.ink,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => widget.onNavigate(2),
+                      icon: const Icon(Icons.hotel_rounded, size: 18),
+                      label: Text(strings.text('tab_housing')),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.amber,
+                        foregroundColor: AppColors.ink,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (fxEgp != null || fxGbp != null || tempC != null) ...[
+            AnimatedFadeSlide(
+              delayMs: 110,
+              child: Row(
+                children: [
+                  if (tempC != null)
+                    Expanded(
+                      child: SurfaceCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.wb_sunny_outlined,
+                              color: AppColors.coral,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    strings.text('weather_now'),
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  Text(
+                                    '$tempC °C',
+                                    style: Theme.of(context).textTheme.titleMedium,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (tempC != null && (fxEgp != null || fxGbp != null))
+                    const SizedBox(width: 10),
+                  if (fxEgp != null || fxGbp != null)
+                    Expanded(
+                      child: SurfaceCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.currency_exchange,
+                              color: AppColors.teal,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Live Global FX',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  Text(
+                                    fxEgp != null && fxAed != null
+                                        ? '1 EUR = $fxEgp EGP · $fxAed AED'
+                                        : '1 EUR = ${fxUsd ?? fxGbp}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.titleSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
           ],
           SectionHeading(
             title: strings.text('choose_destination'),
@@ -532,62 +596,6 @@ class _RelocationBudgetCardState extends State<_RelocationBudgetCard> {
       ),
     );
   }
-}
-
-class _WelcomeCard extends StatelessWidget {
-  const _WelcomeCard({required this.strings});
-
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(26),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [AppColors.ink, Color(0xFF134848)],
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(30),
-          ),
-          child: const Text(
-            'IT · FR · UK',
-            style: TextStyle(
-              color: AppColors.amber,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          strings.text('welcome'),
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(color: Colors.white, fontSize: 26),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          strings.text('welcome_subtitle'),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.82),
-            fontSize: 14,
-            height: 1.4,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _PlanStep extends StatelessWidget {

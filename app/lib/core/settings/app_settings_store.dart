@@ -140,6 +140,7 @@ class AppSettingsStore {
 class AppStringsLocale {
   static Locale? fromCode(String? code) => switch (code) {
     'en' => const Locale('en'),
+    'ar' => const Locale('ar'),
     'fr' => const Locale('fr'),
     'it' => const Locale('it'),
     _ => null,

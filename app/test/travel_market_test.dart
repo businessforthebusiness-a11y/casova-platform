@@ -3,7 +3,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_relocation_app/app.dart';
 import 'package:student_relocation_app/core/localization/app_strings.dart';
+import 'package:student_relocation_app/core/settings/global_places.dart';
 import 'package:student_relocation_app/core/settings/travel_market.dart';
+import 'package:student_relocation_app/core/widgets/place_picker_sheet.dart';
 
 void main() {
   group('travel markets', () {
@@ -105,4 +107,53 @@ void main() {
       }
     });
   }
+
+  test('Arabic locale is supported and translates core navigation and GPS UI', () {
+    expect(
+      AppStrings.supportedLocales.any((l) => l.languageCode == 'ar'),
+      isTrue,
+    );
+    const ar = AppStrings(Locale('ar'));
+    expect(ar.text('flights_title'), contains('الطيران'));
+    expect(ar.text('detect_location_gps'), contains('GPS'));
+    expect(ar.text('cairo'), 'القاهرة');
+
+    final egyptPlaces = searchGlobalPlaces('مصر');
+    expect(egyptPlaces.any((p) => p.iata == 'CAI'), isTrue);
+    final ksaPlaces = searchGlobalPlaces('السعودية');
+    expect(ksaPlaces.any((p) => p.iata == 'RUH' || p.iata == 'JED'), isTrue);
+  });
+
+  testWidgets('PlacePickerSheet renders RTL Arabic layout and filters Egypt/Saudi queries', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('ar'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: [
+          AppStringsDelegate(),
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: PlacePickerSheet(
+            title: 'اختر بلد أو مطار المغادرة',
+            mode: PlacePickerMode.airport,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(Directionality.of(tester.element(find.byType(PlacePickerSheet))), TextDirection.rtl);
+    expect(find.textContaining('GPS'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField), 'السعودية');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('RUH'), findsWidgets);
+    expect(find.textContaining('JED'), findsWidgets);
+  });
 }

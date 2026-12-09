@@ -56,6 +56,9 @@ class BackendApiClient implements TravelSearchApi {
 
   Future<ApiResponse> readiness() => _get('health/ready');
   Future<ApiResponse> liveHealth() => _get('health/live');
+  Future<void> warmUp() async {
+    await _get('health/live').catchError((Object _) => ApiResponse.unreachable());
+  }
   Future<ApiResponse> listMarkets() => _get('catalog/markets');
   Future<ApiResponse> searchPlaces(String q) =>
       _get('catalog/places?q=${Uri.encodeComponent(q)}');
@@ -270,23 +273,23 @@ class BackendApiClient implements TravelSearchApi {
         case 'GET':
           response = await _client
               .get(uri, headers: headers)
-              .timeout(const Duration(seconds: 12));
+              .timeout(const Duration(seconds: 26));
         case 'DELETE':
           response = await _client
               .delete(uri, headers: headers)
-              .timeout(const Duration(seconds: 12));
+              .timeout(const Duration(seconds: 26));
         case 'PUT':
           response = await _client
               .put(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 12));
+              .timeout(const Duration(seconds: 26));
         case 'PATCH':
           response = await _client
               .patch(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 12));
+              .timeout(const Duration(seconds: 26));
         default:
           response = await _client
               .post(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 14));
+              .timeout(const Duration(seconds: 30));
       }
 
       if (response.statusCode == 401 &&

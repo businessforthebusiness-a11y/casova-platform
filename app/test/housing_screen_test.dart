@@ -34,14 +34,14 @@ void main() {
         ),
       );
 
-      await tester.ensureVisible(find.text('Choisir une date').first);
-      await tester.tap(find.text('Choisir une date').first);
+      await tester.ensureVisible(find.text('Arrivée'));
+      await tester.tap(find.text('Arrivée'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Choisir une date').first);
-      await tester.tap(find.text('Choisir une date').first);
+      await tester.ensureVisible(find.text('Départ'));
+      await tester.tap(find.text('Départ'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();

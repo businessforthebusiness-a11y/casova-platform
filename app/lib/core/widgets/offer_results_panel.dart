@@ -4,6 +4,7 @@ import '../../features/offers/offer_detail_screen.dart';
 import '../localization/app_strings.dart';
 import '../network/backend_api_client.dart';
 import '../theme/app_theme.dart';
+import 'motion_widgets.dart';
 
 enum OfferSearchKind { flight, stay }
 
@@ -96,7 +97,9 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
             runSpacing: 7,
             children: providers
                 .map((provider) {
-                  final name = _string(provider['provider']);
+                  final name = _friendlySupplierName(
+                    _string(provider['provider']),
+                  );
                   final count = provider['offerCount'];
                   final state = _string(provider['state']);
                   final ok = state == 'SUCCESS' || state == 'NO_OFFERS';
@@ -174,31 +177,35 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
               child: Text(strings.text('no_offers_in_category')),
             )
           else
-            ...visible.map(
-              (offer) => _OfferCard(
-                offer: offer,
-                kind: widget.kind,
-                currency: _string(body['currency']),
-                nights: body['nights'] is int ? body['nights'] as int : null,
-                showCoords: _showCoordsView,
-                onTap: widget.api == null
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => OfferDetailScreen(
-                            offer: offer,
-                            kind: widget.kind == OfferSearchKind.flight
-                                ? OfferDetailKind.flight
-                                : OfferDetailKind.stay,
-                            currency: _string(body['currency']),
-                            api: widget.api!,
-                            nights: body['nights'] as int?,
-                            citySlug: widget.citySlug,
-                            checkIn: widget.checkIn,
-                            checkOut: widget.checkOut,
+            ...visible.asMap().entries.map(
+              (entry) => AnimatedFadeSlide(
+                delayMs: (entry.key * 35).clamp(0, 220),
+                offsetY: 12,
+                child: _OfferCard(
+                  offer: entry.value,
+                  kind: widget.kind,
+                  currency: _string(body['currency']),
+                  nights: body['nights'] is int ? body['nights'] as int : null,
+                  showCoords: _showCoordsView,
+                  onTap: widget.api == null
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => OfferDetailScreen(
+                              offer: entry.value,
+                              kind: widget.kind == OfferSearchKind.flight
+                                  ? OfferDetailKind.flight
+                                  : OfferDetailKind.stay,
+                              currency: _string(body['currency']),
+                              api: widget.api!,
+                              nights: body['nights'] as int?,
+                              citySlug: widget.citySlug,
+                              checkIn: widget.checkIn,
+                              checkOut: widget.checkOut,
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
             ),
         ] else if (directoryOffers.isEmpty)
@@ -239,33 +246,37 @@ class _OfferResultsPanelState extends State<OfferResultsPanel> {
               child: Text(strings.text('no_offers_in_category')),
             )
           else
-            ...visibleDirectory.take(25).map(
-              (offer) => _OfferCard(
-              offer: offer,
-              kind: widget.kind,
-              currency: _string(body['currency']),
-              nights: body['nights'] as int?,
-              showCoords: _showCoordsView,
-              onTap: widget.api == null
-                  ? null
-                  : () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => OfferDetailScreen(
-                          offer: offer,
-                          kind: widget.kind == OfferSearchKind.flight
-                              ? OfferDetailKind.flight
-                              : OfferDetailKind.stay,
-                          currency: _string(body['currency']),
-                          api: widget.api!,
-                          nights: body['nights'] as int?,
-                          citySlug: widget.citySlug,
-                          checkIn: widget.checkIn,
-                          checkOut: widget.checkOut,
+            ...visibleDirectory.take(25).toList().asMap().entries.map(
+              (entry) => AnimatedFadeSlide(
+                delayMs: (entry.key * 30).clamp(0, 220),
+                offsetY: 12,
+                child: _OfferCard(
+                  offer: entry.value,
+                  kind: widget.kind,
+                  currency: _string(body['currency']),
+                  nights: body['nights'] as int?,
+                  showCoords: _showCoordsView,
+                  onTap: widget.api == null
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => OfferDetailScreen(
+                              offer: entry.value,
+                              kind: widget.kind == OfferSearchKind.flight
+                                  ? OfferDetailKind.flight
+                                  : OfferDetailKind.stay,
+                              currency: _string(body['currency']),
+                              api: widget.api!,
+                              nights: body['nights'] as int?,
+                              citySlug: widget.citySlug,
+                              checkIn: widget.checkIn,
+                              checkOut: widget.checkOut,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                ),
+              ),
             ),
-          ),
         ],
       ],
     );
@@ -292,217 +303,41 @@ class _OfferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final theme = Theme.of(context);
-    final source = _string(offer['supplier']);
+    final rawSource = _string(offer['supplier']);
+    final source = _friendlySupplierName(rawSource);
     final priced = offer['pricingAvailable'] != false;
     final price = priced
         ? _money(offer['totalAmountMinor'], currency)
-        : 'Rate on site';
+        : strings.text('compare_live_btn');
     final score = offer['valueScore'];
     final display = _map(offer['display']);
     final categoryTag = _string(display['categoryLabel']).isNotEmpty
         ? _string(display['categoryLabel'])
         : _string(display['badge']);
-    final details = kind == OfferSearchKind.flight
-        ? _flightDetails(offer, strings)
-        : _stayDetails(offer, strings, nights, showCoords);
-
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      elevation: 0,
-      color: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      kind == OfferSearchKind.flight
-                          ? _flightCardTitle(offer)
-                          : _string(offer['propertyName']),
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    price,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: priced ? AppColors.teal : AppColors.mutedInk,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    '${strings.text('source_label')}: $source',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (categoryTag.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.paleTeal,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        categoryTag,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.teal,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  if (offer['savingsPercentVsMedian'] is num)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.paleEmerald,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '-${offer['savingsPercentVsMedian']}% vs avg',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.emerald,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    )
-                  else if (offer['dealLabel'] == 'PREMIUM_TIER')
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.paleAmber,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Premium tier',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  if (offer['monthlyRentMinor'] != null)
-                    Text(
-                      '· ${_money(offer['monthlyRentMinor'], currency)}/mo',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                ],
-              ),
-              if (details.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                ...details.map(
-                  (detail) => Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(detail, style: theme.textTheme.bodyMedium),
-                  ),
-                ),
-              ],
-              if (score is num && priced) ...[
-                const SizedBox(height: 6),
-                Text(
-                  '${strings.text('value_score')}: ${score.toInt()}/100',
-                  style: theme.textTheme.labelMedium,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+    return kind == OfferSearchKind.flight
+        ? _FlightBoardingCard(
+            offer: offer,
+            currency: currency,
+            sourceLabel: source,
+            categoryTag: categoryTag,
+            priced: priced,
+            priceLabel: price,
+            score: score,
+            onTap: onTap,
+          )
+        : _StayShowcaseCard(
+            offer: offer,
+            currency: currency,
+            sourceLabel: source,
+            categoryTag: categoryTag,
+            priced: priced,
+            priceLabel: price,
+            nights: nights,
+            showCoords: showCoords,
+            score: score,
+            onTap: onTap,
+          );
   }
-}
-
-List<String> _flightDetails(Map<String, dynamic> offer, AppStrings strings) {
-  final details = <String>[];
-  final segments = _maps(offer['segments']);
-  for (final segment in segments.take(4)) {
-    final route =
-        '${_string(segment['origin'])} → ${_string(segment['destination'])}';
-    final carrier = _string(segment['marketingCarrier']);
-    final number = _string(segment['flightNumber']);
-    details.add(
-      [route, carrier, number].where((part) => part.isNotEmpty).join(' · '),
-    );
-  }
-  final stops = offer['stops'];
-  if (stops is num) details.add('${stops.toInt()} ${strings.text('stops')}');
-  final cabin = offer['cabinClass'];
-  if (cabin is String && cabin.isNotEmpty) {
-    details.add('${strings.text('cabin')}: ${_humanize(cabin)}');
-  }
-  final duration = offer['durationMinutes'];
-  if (duration is num) {
-    details.add('${strings.text('duration')}: ${duration.toInt()} min');
-  }
-  final baggage = offer['baggageSummary'];
-  if (baggage is String && baggage.isNotEmpty) {
-    details.add('${strings.text('baggage')}: $baggage');
-  }
-  if (offer['cancellable'] == true) {
-    details.add(strings.text('cancellable'));
-  }
-  return details;
-}
-
-List<String> _stayDetails(
-  Map<String, dynamic> offer,
-  AppStrings strings,
-  int? nights,
-  bool showCoords,
-) {
-  final details = <String>[];
-  final area = offer['area'];
-  if (area is String && area.isNotEmpty) details.add(area);
-  if (showCoords && offer['lat'] != null && offer['lon'] != null) {
-    details.add('GPS: ${offer['lat']}, ${offer['lon']}');
-  }
-  if (offer['distanceToUniversityKm'] != null) {
-    details.add('Campus: ${offer['distanceToUniversityKm']} km');
-  } else if (offer['distanceToCenterKm'] != null) {
-    details.add('Center: ${offer['distanceToCenterKm']} km');
-  }
-  if (nights != null && offer['monthlyRentMinor'] == null) {
-    details.add('$nights ${strings.text('nights')}');
-  }
-  final rating = offer['rating'];
-  if (rating is num) {
-    details.add('${strings.text('rating')}: ${rating.toStringAsFixed(1)}/10');
-  }
-  final room = offer['roomDescription'];
-  if (room is String && room.isNotEmpty) details.add(room);
-  if (offer['billsIncluded'] == true) {
-    details.add(strings.text('bills_included'));
-  }
-  return details;
 }
 
 class _StatusBanner extends StatelessWidget {
@@ -584,14 +419,14 @@ class _RouteIntelligenceBanner extends StatelessWidget {
           if (carriers.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              'Carriers: ${carriers.join(', ')}',
+              '${AppStrings.of(context).text('carriers_label')}: ${carriers.join(', ')}',
               style: theme.textTheme.bodySmall,
             ),
           ],
           if (budgetAirports.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              'Budget hub options: ${budgetAirports.join(', ')}',
+              '${AppStrings.of(context).text('budget_hubs_label')}: ${budgetAirports.join(', ')}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppColors.emerald,
                 fontWeight: FontWeight.w600,
@@ -629,6 +464,15 @@ String _flightCardTitle(Map<String, dynamic> offer) {
   return _string(offer['supplier']);
 }
 
+String _friendlySupplierName(String raw) => switch (raw) {
+  'openstreetmap_directory' => 'Global Hospitality Index',
+  'flight_meta_directory' => 'Global Flight Matrix',
+  'crous_france_official' => 'CROUS Official France',
+  'opendatahub_italy' => 'OpenDataHub Italy',
+  'partner_listings' => 'Casova Partner Verified',
+  _ => raw,
+};
+
 String _humanize(String value) => value
     .toLowerCase()
     .split('_')
@@ -646,4 +490,834 @@ String _money(Object? minorValue, String currency) {
   final major = absolute ~/ BigInt.from(100);
   final fraction = (absolute % BigInt.from(100)).toString().padLeft(2, '0');
   return '${negative ? '-' : ''}$currency $major.$fraction';
+}
+
+class _FlightBoardingCard extends StatelessWidget {
+  const _FlightBoardingCard({
+    required this.offer,
+    required this.currency,
+    required this.sourceLabel,
+    required this.categoryTag,
+    required this.priced,
+    required this.priceLabel,
+    required this.score,
+    this.onTap,
+  });
+
+  final Map<String, dynamic> offer;
+  final String currency;
+  final String sourceLabel;
+  final String categoryTag;
+  final bool priced;
+  final String priceLabel;
+  final Object? score;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final segments = _maps(offer['segments']);
+    final firstSeg = segments.isNotEmpty ? segments.first : const <String, dynamic>{};
+    final lastSeg = segments.isNotEmpty ? segments.last : const <String, dynamic>{};
+    final origIata = _string(firstSeg['origin']);
+    final destIata = _string(lastSeg['destination']);
+    final carrier = _flightCardTitle(offer);
+    final display = _map(offer['display']);
+    final distance = display['distanceKm'];
+    final mins = offer['durationMinutes'];
+    final stops = offer['stops'];
+    final cabin = offer['cabinClass'];
+    final baggage = offer['baggageSummary'];
+    final scoreVal = score;
+    final durationLabel = mins is num
+        ? '${mins.toInt() ~/ 60}h ${(mins.toInt() % 60).toString().padLeft(2, '0')}m'
+        : '—';
+    final stopsLabel = stops is num
+        ? (stops.toInt() == 0
+            ? strings.text('direct_flight_tag')
+            : '${stops.toInt()} ${strings.text('stops')}')
+        : '';
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.line),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0B0F172A),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF0F766E), Color(0xFF0369A1)],
+                        ),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.airlines_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            carrier,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            sourceLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.mutedInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (categoryTag.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.paleTeal,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          categoryTag,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: AppColors.teal,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (origIata.isNotEmpty && destIata.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.canvas,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.line),
+                    ),
+                    child: Row(
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              origIata,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                            if (distance is num)
+                              Text(
+                                '${distance.toInt()} km',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.mutedInk,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text(
+                                durationLabel,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.teal,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.teal,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const Expanded(
+                                    child: Divider(
+                                      color: AppColors.teal,
+                                      thickness: 1.5,
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 6),
+                                    child: Icon(
+                                      Icons.flight_rounded,
+                                      size: 18,
+                                      color: AppColors.teal,
+                                    ),
+                                  ),
+                                  const Expanded(
+                                    child: Divider(
+                                      color: AppColors.teal,
+                                      thickness: 1.5,
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.location_on_rounded,
+                                    size: 14,
+                                    color: AppColors.emerald,
+                                  ),
+                                ],
+                              ),
+                              if (stopsLabel.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  stopsLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: AppColors.mutedInk,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              destIata,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                            if (cabin is String && cabin.isNotEmpty)
+                              Text(
+                                _humanize(cabin),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.mutedInk,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (baggage is String && baggage.isNotEmpty)
+                      _MetaPill(
+                        icon: Icons.luggage_rounded,
+                        label: baggage,
+                      ),
+                    if (offer['cancellable'] == true)
+                      _MetaPill(
+                        icon: Icons.verified_rounded,
+                        label: strings.text('cancellable'),
+                        color: AppColors.paleEmerald,
+                        textColor: AppColors.emerald,
+                      ),
+                    if (scoreVal is num && priced)
+                      _MetaPill(
+                        icon: Icons.auto_awesome_rounded,
+                        label: '${scoreVal.toInt()}/100',
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            priced
+                                ? priceLabel
+                                : strings.text('official_portal'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: priced ? AppColors.emerald : AppColors.ink,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (priced)
+                            Text(
+                              strings.text('from_night_or_total') ==
+                                      'from_night_or_total'
+                                  ? currency
+                                  : strings.text('from_night_or_total'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: AppColors.mutedInk,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: priced ? AppColors.ink : AppColors.paleTeal,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            priced
+                                ? strings.text('book_in_app')
+                                : strings.text('compare_live_btn'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: priced ? Colors.white : AppColors.teal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 16,
+                            color: priced ? Colors.white : AppColors.teal,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StayShowcaseCard extends StatelessWidget {
+  const _StayShowcaseCard({
+    required this.offer,
+    required this.currency,
+    required this.sourceLabel,
+    required this.categoryTag,
+    required this.priced,
+    required this.priceLabel,
+    required this.score,
+    this.nights,
+    this.showCoords = false,
+    this.onTap,
+  });
+
+  final Map<String, dynamic> offer;
+  final String currency;
+  final String sourceLabel;
+  final String categoryTag;
+  final bool priced;
+  final String priceLabel;
+  final Object? score;
+  final int? nights;
+  final bool showCoords;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final name = _string(offer['propertyName']);
+    final area = _string(offer['area']);
+    final address = _string(offer['address']);
+    final roomDesc = _string(offer['roomDescription']);
+    final stars = offer['stars'];
+    final rating = offer['rating'];
+    final scoreVal = score;
+    final distCenter = offer['distanceToCenterKm'];
+    final distUni = offer['distanceToUniversityKm'];
+    final photos = (offer['photos'] as List?)
+            ?.whereType<String>()
+            .where((u) => u.startsWith('http'))
+            .toList(growable: false) ??
+        const <String>[];
+    final amenities = (offer['amenities'] as List?)
+            ?.whereType<String>()
+            .take(4)
+            .toList(growable: false) ??
+        const <String>[];
+
+    final distanceParts = <String>[
+      if (area.isNotEmpty) area,
+      if (distCenter is num)
+        '${distCenter.toStringAsFixed(1)} ${strings.text('km_from_center')}',
+      if (distUni is num)
+        '${distUni.toStringAsFixed(1)} km ${strings.text('university_label')}',
+    ];
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.line),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D0F172A),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(19),
+                ),
+                child: SizedBox(
+                  height: 162,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (photos.isNotEmpty)
+                        Image.network(
+                          photos.first,
+                          fit: BoxFit.cover,
+                          frameBuilder: (ctx, child, frame, wasSync) {
+                            if (wasSync || frame != null) return child;
+                            return _StayGradientPlaceholder(
+                              title: name,
+                              category: categoryTag,
+                            );
+                          },
+                          errorBuilder: (_, _, _) =>
+                              _StayGradientPlaceholder(
+                            title: name,
+                            category: categoryTag,
+                          ),
+                        )
+                      else
+                        _StayGradientPlaceholder(
+                          title: name,
+                          category: categoryTag,
+                        ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x660F172A),
+                              Color(0x000F172A),
+                              Color(0x990F172A),
+                            ],
+                          ),
+                        ),
+                      ),
+                      PositionedDirectional(
+                        top: 12,
+                        start: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC0F172A),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            categoryTag.isNotEmpty
+                                ? categoryTag
+                                : strings.text('verified_property_tag'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (stars is num || rating is num)
+                        PositionedDirectional(
+                          top: 12,
+                          end: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.amber,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.star_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  stars is num
+                                      ? stars.toStringAsFixed(0)
+                                      : '$rating',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      PositionedDirectional(
+                        bottom: 10,
+                        start: 12,
+                        end: 12,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                sourceLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (priced)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.emerald,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  priceLabel,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (distanceParts.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 15,
+                            color: AppColors.teal,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              distanceParts.join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColors.mutedInk,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (roomDesc.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        roomDesc,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ] else if (address.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        address,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                    if (amenities.isNotEmpty || offer['billsIncluded'] == true) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (offer['billsIncluded'] == true)
+                            _MetaPill(
+                              icon: Icons.bolt_rounded,
+                              label: strings.text('bills_included'),
+                              color: AppColors.paleEmerald,
+                              textColor: AppColors.emerald,
+                            ),
+                          for (final item in amenities)
+                            _MetaPill(
+                              icon: Icons.check_circle_outline_rounded,
+                              label: _humanize(item),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (offer['monthlyRentMinor'] != null)
+                                Text(
+                                  '${_money(offer['monthlyRentMinor'], currency)} / ${strings.text('monthly_rent')}',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: AppColors.emerald,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                )
+                              else
+                                Text(
+                                  priced
+                                      ? '$priceLabel${nights != null ? ' ($nights ${strings.text('nights')})' : ''}'
+                                      : (showCoords &&
+                                              offer['lat'] != null &&
+                                              offer['lon'] != null
+                                          ? 'GPS ${(offer['lat'] as num).toStringAsFixed(3)}, ${(offer['lon'] as num).toStringAsFixed(3)}'
+                                          : strings.text('verified_property_tag')),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: priced
+                                        ? AppColors.emerald
+                                        : AppColors.teal,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              if (scoreVal is num && priced)
+                                Text(
+                                  '${strings.text('value_score')}: ${scoreVal.toInt()}/100',
+                                  style: theme.textTheme.labelSmall,
+                                ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: priced ? AppColors.ink : AppColors.paleTeal,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                priced
+                                    ? strings.text('book_in_app')
+                                    : strings.text('compare_live_btn'),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: priced ? Colors.white : AppColors.teal,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 16,
+                                color: priced ? Colors.white : AppColors.teal,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StayGradientPlaceholder extends StatelessWidget {
+  const _StayGradientPlaceholder({
+    required this.title,
+    required this.category,
+  });
+
+  final String title;
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final hash = title.hashCode.abs();
+    final palettes = const [
+      [Color(0xFF0F766E), Color(0xFF0E7490)],
+      [Color(0xFF1E3A8A), Color(0xFF0F766E)],
+      [Color(0xFF115E59), Color(0xFF334155)],
+      [Color(0xFF0F172A), Color(0xFF0F766E)],
+    ];
+    final colors = palettes[hash % palettes.length];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.apartment_rounded,
+              size: 46,
+              color: Color(0x99FFFFFF),
+            ),
+            if (category.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                category,
+                style: const TextStyle(
+                  color: Color(0xCCFFFFFF),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({
+    required this.icon,
+    required this.label,
+    this.color = AppColors.canvas,
+    this.textColor = AppColors.ink,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: AppColors.line),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: textColor),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

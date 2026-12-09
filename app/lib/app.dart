@@ -5,11 +5,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/auth/casova_auth_service.dart';
 import 'core/localization/app_strings.dart';
+import 'core/location/device_location_service.dart';
 import 'core/network/backend_api_client.dart';
 import 'core/settings/app_settings_store.dart';
 import 'core/settings/market_picker_sheet.dart';
 import 'core/settings/travel_market.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/place_picker_sheet.dart';
 import 'features/account/presentation/account_screen.dart';
 import 'features/bookings/presentation/bookings_screen.dart';
 import 'features/flights/presentation/flight_search_screen.dart';
@@ -29,6 +31,7 @@ class _RelocationAppState extends State<RelocationApp> {
   late String _marketCode;
   late String _currencyCode;
   String? _destinationKey;
+  PickedPlace? _detectedOrigin;
   String? _universityName;
   double? _universityLat;
   double? _universityLon;
@@ -57,6 +60,8 @@ class _RelocationAppState extends State<RelocationApp> {
     _api = BackendApiClient();
     _authService = CasovaAuthService(_api);
     _api.onTokenRefresh = _refreshTokenForClient;
+    _destinationKey = 'cairo';
+    unawaited(_api.warmUp());
     unawaited(_restoreSettings());
   }
 
@@ -109,6 +114,45 @@ class _RelocationAppState extends State<RelocationApp> {
     });
     if (saved.authToken != null) {
       unawaited(_syncAccountFromCloud());
+    }
+    if (saved.destinationKey == null || saved.destinationKey!.isEmpty) {
+      unawaited(_autoDetectGeoIp());
+    }
+  }
+
+  Future<void> _autoDetectGeoIp() async {
+    final locator = DeviceLocationService();
+    try {
+      final detected = await locator.detectLocation(
+        useGps: false,
+        customApiBaseUrl: _customApiBaseUrl,
+      );
+      if (!mounted || detected == null || !detected.detected) return;
+      final isAr = _locale.languageCode == 'ar';
+      final cityTitle = isAr && detected.cityNameAr.isNotEmpty
+          ? detected.cityNameAr
+          : detected.cityName;
+      setState(() {
+        _detectedOrigin = PickedPlace(
+          displayLabel: '$cityTitle (${detected.primaryAirport})',
+          iataCode: detected.primaryAirport,
+          cityName: cityTitle,
+          citySlug: detected.citySlug,
+          countryCode: detected.countryCode,
+          flag: _countryFlagEmoji(detected.countryCode),
+        );
+        if (_destinationKey == null) {
+          _marketCode = TravelMarket.fromCode(detected.countryCode).code;
+          if (supportedGlobalCurrencies.contains(detected.currency)) {
+            _currencyCode = detected.currency;
+          }
+          _destinationKey = cityAirportCodes.containsKey(detected.citySlug)
+              ? detected.citySlug
+              : detected.cityName;
+        }
+      });
+    } finally {
+      locator.close();
     }
   }
 
@@ -296,19 +340,17 @@ class _RelocationAppState extends State<RelocationApp> {
 
   Future<void> _chooseDestination() async {
     final strings = AppStrings.of(context);
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => DestinationPickerSheet(
-        strings: strings,
-        marketCode: _marketCode,
-        api: _api,
-      ),
+    final selected = await PlacePickerSheet.show(
+      context,
+      title: strings.text('choose_city'),
+      mode: PlacePickerMode.city,
+      api: _api,
     );
     if (selected != null) {
       setState(() {
-        _destinationKey = selected;
+        _destinationKey = cityAirportCodes.containsKey(selected.citySlug)
+            ? selected.citySlug
+            : selected.cityName;
         _universityName = null;
         _universityLat = null;
         _universityLon = null;
@@ -359,6 +401,7 @@ class _RelocationAppState extends State<RelocationApp> {
               marketCode: _marketCode,
               currencyCode: _currencyCode,
               api: _api,
+              detectedOrigin: _detectedOrigin,
               onChooseDestination: _chooseDestination,
             ),
             HousingScreen(
@@ -438,6 +481,31 @@ class _RelocationAppState extends State<RelocationApp> {
     );
   }
 }
+
+String _countryFlagEmoji(String cc) => switch (cc.toUpperCase()) {
+  'EG' => '🇪🇬',
+  'AE' => '🇦🇪',
+  'SA' => '🇸🇦',
+  'QA' => '🇶🇦',
+  'KW' => '🇰🇼',
+  'BH' => '🇧🇭',
+  'OM' => '🇴🇲',
+  'JO' => '🇯🇴',
+  'LB' => '🇱🇧',
+  'MA' => '🇲🇦',
+  'TN' => '🇹🇳',
+  'TR' => '🇹🇷',
+  'GB' => '🇬🇧',
+  'FR' => '🇫🇷',
+  'IT' => '🇮🇹',
+  'DE' => '🇩🇪',
+  'ES' => '🇪🇸',
+  'NL' => '🇳🇱',
+  'US' => '🇺🇸',
+  'CA' => '🇨🇦',
+  'JP' => '🇯🇵',
+  _ => '🌍',
+};
 
 String _formatCityDisplay(AppStrings strings, String keyOrCity) {
   final translated = strings.text(keyOrCity);

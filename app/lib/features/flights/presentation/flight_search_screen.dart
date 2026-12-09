@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_strings.dart';
+import '../../../core/location/device_location_service.dart';
 import '../../../core/network/backend_api_client.dart';
-import '../../../core/settings/travel_market.dart';
+import '../../../core/settings/global_places.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion_widgets.dart';
 import '../../../core/widgets/offer_results_panel.dart';
+import '../../../core/widgets/place_picker_sheet.dart';
 import '../../../core/widgets/product_widgets.dart';
 
 class FlightSearchScreen extends StatefulWidget {
@@ -15,6 +18,7 @@ class FlightSearchScreen extends StatefulWidget {
     required this.currencyCode,
     required this.api,
     required this.onChooseDestination,
+    this.detectedOrigin,
     super.key,
   });
 
@@ -24,61 +28,161 @@ class FlightSearchScreen extends StatefulWidget {
   final String currencyCode;
   final TravelSearchApi api;
   final VoidCallback onChooseDestination;
+  final PickedPlace? detectedOrigin;
 
   @override
   State<FlightSearchScreen> createState() => _FlightSearchScreenState();
 }
 
 class _FlightSearchScreenState extends State<FlightSearchScreen> {
-  final _fromController = TextEditingController(text: 'London');
-  final _toController = TextEditingController();
-  DateTime? _departure;
-  DateTime? _return;
+  PickedPlace _origin = const PickedPlace(
+    displayLabel: 'Cairo (CAI)',
+    iataCode: 'CAI',
+    cityName: 'Cairo',
+    citySlug: 'cairo',
+    countryCode: 'EG',
+    flag: '🇪🇬',
+  );
+  PickedPlace _dest = const PickedPlace(
+    displayLabel: 'Dubai (DXB)',
+    iataCode: 'DXB',
+    cityName: 'Dubai',
+    citySlug: 'dubai',
+    countryCode: 'AE',
+    flag: '🇦🇪',
+  );
+
+  late DateTime _departure;
+  late DateTime _return;
   bool _roundTrip = true;
   int _travellers = 1;
+  bool _showOptionalPrefs = false;
   String _cabinClass = 'ECONOMY';
-  bool _directOnly = false;
-  bool _baggageRequired = false;
-  bool _flexibleDates = false;
+  double _swapTurns = 0;
   bool _isSearching = false;
   ApiResponse? _searchResponse;
+  bool _originEdited = false;
   bool _destinationEdited = false;
 
   @override
   void initState() {
     super.initState();
-    _toController.text = widget.destination ?? '';
+    final now = DateTime.now();
+    _departure = now.add(const Duration(days: 7));
+    _return = now.add(const Duration(days: 14));
+    if (widget.detectedOrigin != null) {
+      _origin = widget.detectedOrigin!;
+    }
+    _syncDestinationFromParent();
   }
 
   @override
   void didUpdateWidget(covariant FlightSearchScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_originEdited &&
+        widget.detectedOrigin != null &&
+        oldWidget.detectedOrigin?.iataCode != widget.detectedOrigin?.iataCode) {
+      _origin = widget.detectedOrigin!;
+      _searchResponse = null;
+    }
     if (!_destinationEdited &&
         oldWidget.destinationKey != widget.destinationKey) {
-      _toController.text = widget.destination ?? '';
+      _syncDestinationFromParent();
       _searchResponse = null;
     }
   }
 
-  @override
-  void dispose() {
-    _fromController.dispose();
-    _toController.dispose();
-    super.dispose();
+  void _syncDestinationFromParent() {
+    final candidate = widget.destinationKey ?? widget.destination ?? '';
+    final place = findPlaceByCodeOrCity(candidate);
+    if (place != null && place.iata != _origin.iataCode) {
+      _dest = PickedPlace(
+        displayLabel: '${place.city} (${place.iata})',
+        iataCode: place.iata,
+        cityName: place.city,
+        citySlug: place.citySlug,
+        countryCode: place.countryCode,
+        flag: place.flag,
+      );
+    }
+  }
+
+  Future<void> _pickPlace({required bool isOrigin}) async {
+    final strings = AppStrings.of(context);
+    final apiClient =
+        widget.api is BackendApiClient ? widget.api as BackendApiClient : null;
+    final picked = await PlacePickerSheet.show(
+      context,
+      title: isOrigin
+          ? strings.text('pick_origin_title')
+          : strings.text('pick_dest_title'),
+      mode: PlacePickerMode.airport,
+      api: apiClient,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isOrigin) {
+        _origin = picked;
+        _originEdited = true;
+      } else {
+        _dest = picked;
+        _destinationEdited = true;
+      }
+      _searchResponse = null;
+    });
+  }
+
+  Future<void> _detectOriginWithGps() async {
+    final strings = AppStrings.of(context);
+    final service = DeviceLocationService();
+    try {
+      final loc = await service.detectLocation(useGps: true);
+      if (!mounted) return;
+      if (loc == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.text('location_unavailable'))),
+        );
+        return;
+      }
+      final isAr = strings.locale.languageCode == 'ar';
+      final city = isAr ? loc.cityNameAr : loc.cityName;
+      setState(() {
+        _origin = PickedPlace(
+          displayLabel: '$city (${loc.primaryAirport})',
+          iataCode: loc.primaryAirport,
+          cityName: city,
+          citySlug: loc.citySlug,
+          countryCode: loc.countryCode,
+          flag: _flagForIso(loc.countryCode),
+        );
+        _originEdited = true;
+        if (_dest.iataCode == loc.primaryAirport) {
+          _dest = const PickedPlace(
+            displayLabel: 'Dubai (DXB)',
+            iataCode: 'DXB',
+            cityName: 'Dubai',
+            citySlug: 'dubai',
+            countryCode: 'AE',
+            flag: '🇦🇪',
+          );
+        }
+        _searchResponse = null;
+      });
+    } finally {
+      service.close();
+    }
   }
 
   Future<void> _pickDate({required bool isReturn}) async {
     final strings = AppStrings.of(context);
     final now = DateTime.now();
-    final minDate = isReturn && _departure != null
-        ? _departure!.add(const Duration(days: 1))
-        : now;
+    final minDate = isReturn ? _departure.add(const Duration(days: 1)) : now;
     final initial = isReturn
-        ? (_return ?? minDate.add(const Duration(days: 7)))
-        : (_departure ?? now.add(const Duration(days: 7)));
+        ? (_return.isAfter(_departure) ? _return : minDate)
+        : (_departure.isBefore(now) ? now : _departure);
     final date = await showDatePicker(
       context: context,
-      initialDate: initial.isBefore(minDate) ? minDate : initial,
+      initialDate: initial,
       firstDate: minDate,
       lastDate: DateTime(now.year + 2),
       helpText: strings.text('choose_date'),
@@ -89,59 +193,30 @@ class _FlightSearchScreenState extends State<FlightSearchScreen> {
         _return = date;
       } else {
         _departure = date;
-        if (_return != null && !_return!.isAfter(date)) _return = null;
+        if (!_return.isAfter(date)) {
+          _return = date.add(const Duration(days: 7));
+        }
       }
     });
   }
 
   void _swapRoute() {
-    final from = _fromController.text;
-    _fromController.text = _toController.text;
-    _toController.text = from;
-    _destinationEdited = true;
+    setState(() {
+      final prev = _origin;
+      _origin = _dest;
+      _dest = prev;
+      _swapTurns += 0.5;
+      _destinationEdited = true;
+      _searchResponse = null;
+    });
   }
 
   Future<void> _search() async {
     final strings = AppStrings.of(context);
-    if (_fromController.text.trim().isEmpty ||
-        _toController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.text('route_missing'))));
-      return;
-    }
-    if (_fromController.text.trim().toLowerCase() ==
-        _toController.text.trim().toLowerCase()) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.text('route_missing'))));
-      return;
-    }
-    if (_departure == null || (_roundTrip && _return == null)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.text('dates_required'))));
-      return;
-    }
-    var originCode = airportCodeForInput(_fromController.text, strings);
-    var destinationCode = airportCodeForInput(_toController.text, strings);
-    if (originCode == null && widget.api is BackendApiClient) {
-      final res = await (widget.api as BackendApiClient)
-          .searchPlaces(_fromController.text.trim());
-      final first = (res.body['places'] as List?)?.firstOrNull;
-      if (first is Map && first['primaryAirport'] is String) {
-        originCode = first['primaryAirport'] as String;
-      }
-    }
-    if (destinationCode == null && widget.api is BackendApiClient) {
-      final res = await (widget.api as BackendApiClient)
-          .searchPlaces(_toController.text.trim());
-      final first = (res.body['places'] as List?)?.firstOrNull;
-      if (first is Map && first['primaryAirport'] is String) {
-        destinationCode = first['primaryAirport'] as String;
-      }
-    }
-    if (!mounted) return;
-    if (originCode == null || destinationCode == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.text('airport_unknown'))));
+    if (_origin.iataCode == _dest.iataCode) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.text('route_missing'))),
+      );
       return;
     }
 
@@ -149,19 +224,17 @@ class _FlightSearchScreenState extends State<FlightSearchScreen> {
       _isSearching = true;
       _searchResponse = null;
     });
+
     final response = await widget.api.searchFlights({
-      'market': widget.marketCode,
-      'origin': originCode,
-      'destination': destinationCode,
-      'departureDate': _dateForApi(_departure!),
+      'market': 'WW',
+      'origin': _origin.iataCode,
+      'destination': _dest.iataCode,
+      'departureDate': _dateForApi(_departure),
       'tripType': _roundTrip ? 'ROUND_TRIP' : 'ONE_WAY',
-      if (_roundTrip) 'returnDate': _dateForApi(_return!),
+      if (_roundTrip) 'returnDate': _dateForApi(_return),
       'travellers': _travellers,
       'currency': widget.currencyCode,
-      'cabinClass': _cabinClass,
-      if (_directOnly) 'maxStops': 0,
-      if (_baggageRequired) 'baggageRequired': true,
-      if (_flexibleDates) 'flexibleDays': 3,
+      if (_cabinClass != 'ECONOMY') 'cabinClass': _cabinClass,
     });
     if (!mounted) return;
     setState(() {
@@ -181,303 +254,332 @@ class _FlightSearchScreenState extends State<FlightSearchScreen> {
         _ => response.message ?? strings.text('search_failed'),
       };
 
-  bool _hasProviderStatuses(ApiResponse response) =>
-      response.body['providers'] is List &&
-      (response.body['providers'] as List).isNotEmpty;
-
-  String _dateLabel(DateTime? date, String fallback) => date == null
-      ? fallback
-      : MaterialLocalizations.of(context).formatMediumDate(date);
-
-  Widget _dateField(AppStrings strings, {required bool isReturn}) =>
-      DestinationField(
-        label: strings.text(isReturn ? 'return' : 'depart'),
-        value: isReturn
-            ? (_return == null ? null : _dateLabel(_return, ''))
-            : (_departure == null ? null : _dateLabel(_departure, '')),
-        hint: strings.text('choose_date'),
-        icon: isReturn
-            ? Icons.event_available_rounded
-            : Icons.calendar_month_rounded,
-        onTap: () => _pickDate(isReturn: isReturn),
-      );
-
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final compactLayout = MediaQuery.sizeOf(context).width < 380;
     final apiClient =
         widget.api is BackendApiClient ? widget.api as BackendApiClient : null;
 
+    final response = _searchResponse;
     return ScreenPadding(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ScreenHeading(
-            title: strings.text('flights_title'),
-            subtitle: strings.text('flights_subtitle'),
-          ),
-          const SizedBox(height: 14),
-          if (_searchResponse == null)
-            NoticeCard(
-              title: strings.text('live_search_unavailable'),
-              message: strings.text('live_search_detail'),
-              icon: Icons.hub_outlined,
-              color: AppColors.paleTeal,
-            ),
-          const SizedBox(height: 16),
-          SurfaceCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(
-                      value: true,
-                      label: Text(strings.text('round_trip')),
-                      icon: const Icon(Icons.sync_alt_rounded),
+          AnimatedFadeSlide(
+            child: HeroHeaderBanner(
+              badge: strings.locale.languageCode == 'ar'
+                  ? '🌍 كل دول العالم · بدون قيود'
+                  : '🌍 ALL COUNTRIES · ZERO LIMITS',
+              title: strings.text('flights_title'),
+              subtitle: strings.text('flights_subtitle'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: strings.text('detect_location_gps'),
+                    onPressed: _detectOriginWithGps,
+                    style: IconButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0x28FFFFFF),
                     ),
-                    ButtonSegment(
-                      value: false,
-                      label: Text(strings.text('one_way')),
-                      icon: const Icon(Icons.arrow_forward_rounded),
+                    icon: const Icon(Icons.my_location_rounded, size: 18),
+                  ),
+                  const SizedBox(width: 6),
+                  TextButton(
+                    onPressed: widget.onChooseDestination,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0x22FFFFFF),
+                    ),
+                    child: Text(
+                      widget.currencyCode,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          AnimatedFadeSlide(
+            delayMs: 70,
+            child: SurfaceCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: true,
+                        label: Text(strings.text('round_trip')),
+                        icon: const Icon(Icons.sync_alt_rounded),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text(strings.text('one_way')),
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                      ),
+                    ],
+                    selected: {_roundTrip},
+                    onSelectionChanged: (selected) =>
+                        setState(() => _roundTrip = selected.first),
+                    showSelectedIcon: false,
+                  ),
+                  const SizedBox(height: 14),
+                  Stack(
+                    alignment: AlignmentDirectional.centerEnd,
+                    children: [
+                      Column(
+                        children: [
+                          _AirportSelectorCard(
+                            label: strings.text('from_label'),
+                            place: _origin,
+                            icon: Icons.flight_takeoff_rounded,
+                            onTap: () => _pickPlace(isOrigin: true),
+                          ),
+                          const SizedBox(height: 10),
+                          _AirportSelectorCard(
+                            label: strings.text('to_label'),
+                            place: _dest,
+                            icon: Icons.flight_land_rounded,
+                            onTap: () => _pickPlace(isOrigin: false),
+                          ),
+                        ],
+                      ),
+                      Positioned.directional(
+                        textDirection: Directionality.of(context),
+                        end: 14,
+                        child: Tooltip(
+                          message: strings.text('swap_route'),
+                          child: GestureDetector(
+                            onTap: _swapRoute,
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: AppColors.ink,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.surface,
+                                width: 3,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x22000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: AnimatedRotation(
+                              turns: _swapTurns,
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOutBack,
+                              child: const Icon(
+                                Icons.swap_vert_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
-                  selected: {_roundTrip},
-                  onSelectionChanged: (selected) =>
-                      setState(() => _roundTrip = selected.first),
-                  showSelectedIcon: false,
                 ),
-                const SizedBox(height: 14),
-                _CityInput(
-                  controller: _fromController,
-                  label: strings.text('from'),
-                  hint: strings.text('origin_hint'),
-                  icon: Icons.flight_takeoff_rounded,
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
+                  const SizedBox(height: 14),
+                  Row(
                     children: [
                       Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
+                        child: DestinationField(
+                          label: strings.text('departure_date'),
+                          value: MaterialLocalizations.of(context)
+                              .formatMediumDate(_departure),
+                          hint: strings.text('choose_date'),
+                          icon: Icons.calendar_month_rounded,
+                          onTap: () => _pickDate(isReturn: false),
+                        ),
+                      ),
+                      if (_roundTrip) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DestinationField(
+                            label: strings.text('return_date'),
+                            value: MaterialLocalizations.of(context)
+                                .formatMediumDate(_return),
+                            hint: strings.text('choose_date'),
+                            icon: Icons.event_available_rounded,
+                            onTap: () => _pickDate(isReturn: true),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.canvas,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.line),
+                          ),
                           child: Row(
-                            children: ['CAI', 'SPX', 'DXB', 'RUH', 'JED', 'DOH', 'KWI', 'MCT', 'LHR', 'CDG', 'FCO', 'IST']
-                                .map(
-                                  (code) => Padding(
-                                    padding: const EdgeInsetsDirectional.only(end: 6),
-                                    child: ActionChip(
-                                      label: Text(code),
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () => setState(
-                                        () => _toController.text = code,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
+                            children: [
+                              const Icon(
+                                Icons.person_outline_rounded,
+                                color: AppColors.teal,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '$_travellers ${strings.text('adult_count')}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: _travellers > 1
+                                    ? () => setState(() => _travellers--)
+                                    : null,
+                                icon: const Icon(
+                                  Icons.remove_circle_outline_rounded,
+                                  size: 20,
+                                ),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              IconButton(
+                                onPressed: _travellers < 9
+                                    ? () => setState(() => _travellers++)
+                                    : null,
+                                icon: const Icon(
+                                  Icons.add_circle_outline_rounded,
+                                  size: 20,
+                                ),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        tooltip: strings.text('swap'),
-                        onPressed: _swapRoute,
-                        icon: const Icon(Icons.swap_vert_rounded),
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.paleTeal,
+                      ActionChip(
+                        avatar: Icon(
+                          _showOptionalPrefs
+                              ? Icons.expand_less_rounded
+                              : Icons.tune_rounded,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _cabinClass == 'ECONOMY'
+                              ? strings.text('optional_filters')
+                              : _cabinClass,
+                        ),
+                        onPressed: () => setState(
+                          () => _showOptionalPrefs = !_showOptionalPrefs,
                         ),
                       ),
                     ],
                   ),
-                ),
-                _CityInput(
-                  controller: _toController,
-                  label: strings.text('to'),
-                  hint: strings.text('destination_hint'),
-                  icon: Icons.flight_land_rounded,
-                  onChanged: (_) => _destinationEdited = true,
-                ),
-                const SizedBox(height: 14),
-                if (compactLayout)
-                  Column(
-                    children: [
-                      _dateField(strings, isReturn: false),
-                      if (_roundTrip) ...[
-                        const SizedBox(height: 9),
-                        _dateField(strings, isReturn: true),
-                      ],
-                    ],
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(child: _dateField(strings, isReturn: false)),
-                      if (_roundTrip) ...[
-                        const SizedBox(width: 9),
-                        Expanded(child: _dateField(strings, isReturn: true)),
-                      ],
-                    ],
-                  ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.canvas,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.line),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.person_outline_rounded,
-                        color: AppColors.teal,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '${strings.text('travellers')} · ${strings.text('adult_count')}',
-                          style: Theme.of(context).textTheme.titleMedium,
+                  AnimatedCrossFade(
+                    firstChild: const SizedBox.shrink(),
+                    secondChild: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final c in const [
+                              ('ECONOMY', 'All / Economy'),
+                              ('PREMIUM_ECONOMY', 'Premium'),
+                              ('BUSINESS', 'Business'),
+                              ('FIRST', 'First Class'),
+                            ])
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(end: 8),
+                                child: ChoiceChip(
+                                  label: Text(c.$2),
+                                  selected: _cabinClass == c.$1,
+                                  onSelected: (_) =>
+                                      setState(() => _cabinClass = c.$1),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      IconButton(
-                        onPressed: _travellers > 1
-                            ? () => setState(() => _travellers--)
-                            : null,
-                        icon: const Icon(Icons.remove_circle_outline_rounded),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      Text(
-                        '$_travellers',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      IconButton(
-                        onPressed: _travellers < 9
-                            ? () => setState(() => _travellers++)
-                            : null,
-                        icon: const Icon(Icons.add_circle_outline_rounded),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
+                    ),
+                    crossFadeState: _showOptionalPrefs
+                        ? CrossFadeState.showSecond
+                        : CrossFadeState.showFirst,
+                    duration: const Duration(milliseconds: 220),
                   ),
-                ),
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final c in const [
-                        ('ECONOMY', 'Economy'),
-                        ('PREMIUM_ECONOMY', 'Premium'),
-                        ('BUSINESS', 'Business'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: ChoiceChip(
-                            label: Text(c.$2),
-                            selected: _cabinClass == c.$1,
-                            onSelected: (_) => setState(() => _cabinClass = c.$1),
-                          ),
-                        ),
-                    ],
+                  const SizedBox(height: 14),
+                  PrimaryActionButton(
+                    label: _isSearching
+                        ? strings.text('searching')
+                        : '${strings.text('search_flights')} (${_origin.iataCode} → ${_dest.iataCode})',
+                    icon: Icons.search_rounded,
+                    onPressed: _isSearching ? null : _search,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    FilterChip(
-                      label: Text(strings.text('direct_only')),
-                      selected: _directOnly,
-                      onSelected: (v) => setState(() => _directOnly = v),
-                    ),
-                    FilterChip(
-                      label: Text(strings.text('baggage_included')),
-                      selected: _baggageRequired,
-                      onSelected: (v) => setState(() => _baggageRequired = v),
-                    ),
-                    FilterChip(
-                      label: Text(strings.text('flexible_dates')),
-                      selected: _flexibleDates,
-                      onSelected: (v) => setState(() => _flexibleDates = v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                PrimaryActionButton(
-                  label: _isSearching
-                      ? strings.text('searching')
-                      : strings.text('search_flights'),
-                  icon: Icons.search_rounded,
-                  onPressed: _isSearching ? null : _search,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          if (_searchResponse case final response?) ...[
-            const SizedBox(height: 16),
-            if (response.isSuccess)
-              OfferResultsPanel(
-                response: response,
-                kind: OfferSearchKind.flight,
-                api: apiClient,
-              )
-            else ...[
-              NoticeCard(
-                title:
-                    response.code == 'FLIGHT_SUPPLIERS_NOT_CONFIGURED' ||
-                        response.code == 'FLIGHT_SUPPLIERS_UNAVAILABLE'
-                    ? strings.text('supplier_unavailable')
-                    : strings.text('search_failed'),
-                message: _responseMessage(strings, response),
-                icon: Icons.info_outline_rounded,
-                color: AppColors.paleAmber,
-              ),
-              if (_hasProviderStatuses(response)) ...[
-                const SizedBox(height: 12),
-                OfferResultsPanel(
-                  response: response,
-                  kind: OfferSearchKind.flight,
-                  api: apiClient,
-                ),
-              ],
-            ],
-          ],
-          const SizedBox(height: 14),
-          SurfaceCard(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const IconTile(
-                  icon: Icons.price_check_rounded,
-                  background: AppColors.paleAmber,
-                  foreground: AppColors.ink,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.text('full_price'),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        strings.text('full_price_detail'),
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 16),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: _isSearching
+                ? const SearchResultsSkeleton(key: ValueKey('loading'), itemCount: 3)
+                : response == null
+                    ? const SizedBox.shrink()
+                    : response.isSuccess
+                        ? OfferResultsPanel(
+                            key: ValueKey('ok_${_origin.iataCode}_${_dest.iataCode}'),
+                            response: response,
+                            kind: OfferSearchKind.flight,
+                            api: apiClient,
+                          )
+                        : Column(
+                            key: const ValueKey('err'),
+                            children: [
+                              NoticeCard(
+                                title: strings.text('search_failed'),
+                                message: _responseMessage(strings, response),
+                                icon: Icons.wifi_tethering_error_rounded,
+                                color: AppColors.paleAmber,
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: _search,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: Text(strings.text('retry_search')),
+                                ),
+                              ),
+                            ],
+                          ),
           ),
         ],
       ),
@@ -485,31 +587,99 @@ class _FlightSearchScreenState extends State<FlightSearchScreen> {
   }
 }
 
-class _CityInput extends StatelessWidget {
-  const _CityInput({
-    required this.controller,
+class _AirportSelectorCard extends StatelessWidget {
+  const _AirportSelectorCard({
     required this.label,
-    required this.hint,
+    required this.place,
     required this.icon,
-    this.onChanged,
+    required this.onTap,
   });
 
-  final TextEditingController controller;
   final String label;
-  final String hint;
+  final PickedPlace place;
   final IconData icon;
-  final ValueChanged<String>? onChanged;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    onChanged: onChanged,
-    textCapitalization: TextCapitalization.words,
-    decoration: InputDecoration(
-      labelText: label,
-      hintText: hint,
-      prefixIcon: Icon(icon, color: AppColors.teal, size: 20),
-      floatingLabelBehavior: FloatingLabelBehavior.always,
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(18),
+    child: Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 54, 12),
+      decoration: BoxDecoration(
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.paleTeal,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Text(place.flag, style: const TextStyle(fontSize: 22)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mutedInk,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${place.cityName} (${place.iataCode})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  AppStrings.of(context).text('tap_to_select_city'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.teal,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
+
+String _flagForIso(String cc) => switch (cc.toUpperCase()) {
+  'EG' => '🇪🇬',
+  'AE' => '🇦🇪',
+  'SA' => '🇸🇦',
+  'QA' => '🇶🇦',
+  'KW' => '🇰🇼',
+  'BH' => '🇧🇭',
+  'OM' => '🇴🇲',
+  'JO' => '🇯🇴',
+  'LB' => '🇱🇧',
+  'MA' => '🇲🇦',
+  'TN' => '🇹🇳',
+  'TR' => '🇹🇷',
+  'GB' => '🇬🇧',
+  'FR' => '🇫🇷',
+  'IT' => '🇮🇹',
+  'DE' => '🇩🇪',
+  'ES' => '🇪🇸',
+  'NL' => '🇳🇱',
+  'US' => '🇺🇸',
+  'CA' => '🇨🇦',
+  'JP' => '🇯🇵',
+  _ => '🌍',
+};

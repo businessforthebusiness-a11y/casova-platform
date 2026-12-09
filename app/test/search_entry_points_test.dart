@@ -75,7 +75,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Choose a city'));
+    await tester.tap(find.byIcon(Icons.public_rounded));
     await tester.pump();
 
     expect(destinationPickerOpened, isTrue);
