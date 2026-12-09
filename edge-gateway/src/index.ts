@@ -111,9 +111,11 @@ export default {
 
     const upstreamBase = env.UPSTREAM_API_ORIGIN.replace(/\/$/, '');
     const targetUrl = `${upstreamBase}${url.pathname}${url.search}`;
-    const isSensitive = SENSITIVE_NO_CACHE_PREFIXES.some((prefix) =>
-      url.pathname.startsWith(prefix),
-    );
+    const isSensitive =
+      url.pathname === '/api/v1/catalog/locate' ||
+      SENSITIVE_NO_CACHE_PREFIXES.some((prefix) =>
+        url.pathname.startsWith(prefix),
+      );
 
     // 1. Edge-cache safe GET catalog requests
     if (request.method === 'GET' && !isSensitive) {
@@ -272,6 +274,20 @@ function forwardHeaders(request: Request): Headers {
     const val = request.headers.get(name);
     if (val) headers.set(name, val);
   }
+  const cf = (
+    request as unknown as {
+      cf?: {
+        country?: string;
+        city?: string;
+        latitude?: string;
+        longitude?: string;
+      };
+    }
+  ).cf;
+  if (cf?.country) headers.set('x-casova-geo-country', cf.country);
+  if (cf?.city) headers.set('x-casova-geo-city', cf.city);
+  if (cf?.latitude) headers.set('x-casova-geo-lat', String(cf.latitude));
+  if (cf?.longitude) headers.set('x-casova-geo-lon', String(cf.longitude));
   return headers;
 }
 

@@ -19,6 +19,8 @@ import {
   haversineKm,
 } from '../src/catalog/market-catalog.js';
 import { CatalogService } from '../src/catalog/catalog.service.js';
+import { GeoLocateService } from '../src/catalog/geo-locate.service.js';
+import { matchBestGeoPhoto } from '../src/catalog/wikimedia-photos.js';
 import { CacheCoalescer } from '../src/common/cache-coalescer.js';
 import { RateLimitGuard } from '../src/common/guards/rate-limit.guard.js';
 import { assertJournalTransfer } from '../src/financial/journal-invariants.js';
@@ -304,4 +306,37 @@ void test('RateLimitGuard throttles abusive bursts while allowing skipped health
 
   skipFlag = true;
   assert.equal(guard.canActivate(ctx), true);
+});
+
+void test('GeoLocateService resolves edge Geo-IP headers and matchBestGeoPhoto prioritizes nearby images', async () => {
+  const geo = new GeoLocateService();
+  const riyadh = await geo.locateUser({
+    headers: {
+      'x-casova-geo-country': 'SA',
+      'x-casova-geo-city': 'Riyadh',
+      'x-casova-geo-lat': '24.7136',
+      'x-casova-geo-lon': '46.6753',
+    },
+  });
+  assert.equal(riyadh.detected, true);
+  assert.equal(riyadh.source, 'edge_geo');
+  assert.equal(riyadh.countryCode, 'SA');
+  assert.equal(riyadh.currency, 'SAR');
+  assert.equal(riyadh.primaryAirport, 'RUH');
+
+  const fallback = await geo.locateUser({ headers: {} });
+  assert.equal(fallback.detected, false);
+  assert.equal(fallback.primaryAirport, 'CAI');
+
+  const matched = matchBestGeoPhoto(
+    [
+      { title: 'Citadel of Cairo', url: 'https://upload.wikimedia.org/citadel.jpg', lat: 30.029, lon: 31.26 },
+      { title: 'Four Seasons Hotel Cairo', url: 'https://upload.wikimedia.org/fs.jpg', lat: 30.036, lon: 31.229 },
+    ],
+    'Four Seasons Hotel',
+    30.036,
+    31.229,
+    0,
+  );
+  assert.equal(matched, 'https://upload.wikimedia.org/fs.jpg');
 });

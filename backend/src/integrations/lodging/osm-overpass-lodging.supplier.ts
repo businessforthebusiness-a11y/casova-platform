@@ -2,6 +2,11 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CatalogService } from '../../catalog/catalog.service.js';
 import { GLOBAL_CITY_BY_SLUG, haversineKm } from '../../catalog/market-catalog.js';
+import {
+  fetchWikipediaGeoPhotos,
+  matchBestGeoPhoto,
+  type GeoPhotoPoint,
+} from '../../catalog/wikimedia-photos.js';
 import type { BackendEnvironment } from '../../config/environment.js';
 import type { OfferTierHint } from '../flights/flight-meta-directory.supplier.js';
 import type {
@@ -97,9 +102,10 @@ export class OsmOverpassLodgingSupplier implements LodgingSupplierPort {
           ? ['apartment', 'guest house', 'hotel']
           : ['hotel', 'hostel', 'resort'];
 
-    const batches = await Promise.all(
-      terms.map((term) => this.fetchNominatimBox(term, bbox, signal)),
-    );
+    const [batches, areaPhotos] = await Promise.all([
+      Promise.all(terms.map((term) => this.fetchNominatimBox(term, bbox, signal))),
+      fetchWikipediaGeoPhotos(cityLat, cityLon, signal),
+    ]);
     const merged = batches.flat();
 
     const now = new Date();
@@ -126,6 +132,15 @@ export class OsmOverpassLodgingSupplier implements LodgingSupplierPort {
           : undefined;
 
       const tags = item.extratags ?? {};
+      const explicitImage = extractExplicitPhotoUrl(tags.image);
+      const areaPhoto = matchBestGeoPhoto(
+        areaPhotos,
+        rawName,
+        lat,
+        lon,
+        results.length,
+      );
+      const resolvedPhoto = explicitImage ?? areaPhoto;
       const rawStars = tags.stars ? Number.parseFloat(tags.stars) : undefined;
       const stars =
         rawStars !== undefined && Number.isFinite(rawStars) && rawStars >= 1 && rawStars <= 5
@@ -192,6 +207,7 @@ export class OsmOverpassLodgingSupplier implements LodgingSupplierPort {
           'Verified OpenStreetMap property · Compare live nightly rates across Partner Portals',
         roomDescription: `${classification.categoryLabel} · Live rates available on Booking, Google Hotels, Airbnb & Agoda`,
         amenities,
+        photos: resolvedPhoto ? [resolvedPhoto] : [],
         contactPhone: tags.phone ?? tags['contact:phone'],
         contactEmail: tags.email ?? tags['contact:email'],
         cancellationTerms: { osmUrl: osmUrl ?? null },
@@ -208,7 +224,7 @@ export class OsmOverpassLodgingSupplier implements LodgingSupplierPort {
     }
 
     // Guarantee full 5-tier multi-portal coverage alongside real OSM properties
-    for (const metaCard of buildCityTierPortalCards(cityName, command, now)) {
+    for (const metaCard of buildCityTierPortalCards(cityName, command, now, areaPhotos)) {
       if (!coveredTiers.has(metaCard.tierHint) || results.length < 10) {
         results.push(metaCard.offer);
       }
@@ -428,6 +444,7 @@ function buildCityTierPortalCards(
   cityName: string,
   command: LodgingSearchCommand,
   now: Date,
+  areaPhotos: readonly GeoPhotoPoint[] = [],
 ): Array<{ tierHint: OfferTierHint; offer: NormalizedStayOffer }> {
   const links = buildStayPortalLinks(cityName, cityName, command);
   const templates: Array<{
@@ -492,36 +509,53 @@ function buildCityTierPortalCards(
     },
   ];
 
-  return templates.map((t) => ({
-    tierHint: t.tierHint,
-    offer: {
-      supplier: 'openstreetmap_directory',
-      supplierOfferId: `meta_${command.city.toLowerCase()}_${t.suffix}`,
-      sourceKind: 'OPEN_DIRECTORY',
-      bookingMode: 'DIRECTORY_INFO',
-      pricingAvailable: false,
-      externalUrl: links[t.linkIdx]?.url ?? links[0].url,
-      checkedAt: now.toISOString(),
-      expiresAt: plusMinutesIso(now, 180),
-      supplierBaseMinor: 0n,
-      currency: command.currency,
-      mandatoryFeesMinor: 0n,
-      propertyName: t.name,
-      propertyType: t.type,
-      area: cityName,
-      address: `${cityName} · Live Multi-Portal Search`,
-      cancellationPolicy:
-        'Live rates, room photos & instant checkout available across partner booking sites',
-      roomDescription: t.desc,
-      amenities: ['Instant portal compare', 'Worldwide inventory'],
-      cancellationTerms: {},
-      displaySnapshot: {
-        sourceLabel: 'Global Hospitality Portal Matrix',
-        categoryLabel: t.categoryLabel,
-        tierHint: t.tierHint,
-        tiers: t.tiers,
-        portalLinks: links,
+  return templates.map((t, idx) => {
+    const matchedPhoto =
+      areaPhotos[(idx + 1) % Math.max(1, areaPhotos.length)]?.url;
+    return {
+      tierHint: t.tierHint,
+      offer: {
+        supplier: 'openstreetmap_directory',
+        supplierOfferId: `meta_${command.city.toLowerCase()}_${t.suffix}`,
+        sourceKind: 'OPEN_DIRECTORY',
+        bookingMode: 'DIRECTORY_INFO',
+        pricingAvailable: false,
+        externalUrl: links[t.linkIdx]?.url ?? links[0].url,
+        checkedAt: now.toISOString(),
+        expiresAt: plusMinutesIso(now, 180),
+        supplierBaseMinor: 0n,
+        currency: command.currency,
+        mandatoryFeesMinor: 0n,
+        propertyName: t.name,
+        propertyType: t.type,
+        area: cityName,
+        address: `${cityName} · Live Multi-Portal Search`,
+        cancellationPolicy:
+          'Live rates, room photos & instant checkout available across partner booking sites',
+        roomDescription: t.desc,
+        amenities: ['Instant portal compare', 'Worldwide inventory'],
+        photos: matchedPhoto ? [matchedPhoto] : [],
+        cancellationTerms: {},
+        displaySnapshot: {
+          sourceLabel: 'Global Hospitality Portal Matrix',
+          categoryLabel: t.categoryLabel,
+          tierHint: t.tierHint,
+          tiers: t.tiers,
+          portalLinks: links,
+        },
       },
-    },
-  }));
+    };
+  });
+}
+
+function extractExplicitPhotoUrl(rawImage: string | undefined): string | undefined {
+  if (!rawImage) return undefined;
+  const trimmed = rawImage.trim();
+  if (
+    /^https:\/\/.+\.(jpe?g|png|webp)(\?.*)?$/i.test(trimmed) ||
+    trimmed.startsWith('https://upload.wikimedia.org/')
+  ) {
+    return trimmed;
+  }
+  return undefined;
 }
